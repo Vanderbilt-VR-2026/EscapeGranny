@@ -670,7 +670,7 @@ MonoBehaviour:
   teleportDistance: 1
   feetBelowHead: 1.4
   fullVolumeDistance: 1.5
-  hearingDistance: 12
+  hearingDistance: 8
 --- !u!1 &7701784339999434686
 GameObject:
   m_ObjectHideFlags: 0

@@ -5,6 +5,7 @@
 //   - On a floor above the listener: quieter and muffled, like hearing it through the floorboards.
 //     Two floors up is quieter still.
 //   - On a floor below the listener: not heard at all.
+//   - Same floor but behind a wall or closed door: quieter and muffled (through an open doorway: clear).
 // The listener is this headset's AudioListener (on the Main Camera), so each player's headset applies
 // the rule from where that player is standing.
 //
@@ -51,6 +52,36 @@ public static class FloorAudio
             volumeMultiplier = Mathf.Pow(FromAboveVolume, floorsAbove);
             muffled = true;
         }
+        else if (BlockedByWall(listener.transform.position, soundPosition))
+        {
+            // Same floor but a wall (or a closed door) is in the way: quieter and muffled, like hearing
+            // someone in the next room. Through an open doorway it stays clear.
+            volumeMultiplier = ThroughWallVolume;
+            muffled = true;
+        }
         return true;
+    }
+
+    /// <summary>Volume multiplier for a sound behind a wall on the same floor (0.4 = 40%).</summary>
+    public static float ThroughWallVolume = 0.4f;
+
+    // Hits this close to the listener (their own hands) or to the sound (the door that's creaking, the
+    // table the gun lies on) don't count as a wall between them.
+    const float IgnoreNearListener = 0.5f;
+    const float IgnoreNearSound = 1f;
+    static readonly RaycastHit[] wallHits = new RaycastHit[16];
+
+    static bool BlockedByWall(Vector3 listenerPosition, Vector3 soundPosition)
+    {
+        Vector3 toSound = soundPosition - listenerPosition;
+        float distance = toSound.magnitude;
+        if (distance < IgnoreNearListener + IgnoreNearSound) return false;
+
+        int count = Physics.RaycastNonAlloc(listenerPosition, toSound / distance, wallHits, distance, ~0,
+                                            QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
+            if (wallHits[i].distance > IgnoreNearListener && wallHits[i].distance < distance - IgnoreNearSound)
+                return true;
+        return false;
     }
 }
