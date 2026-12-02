@@ -219,11 +219,28 @@ public class NetworkRoleSelect : NetworkBehaviour
         RoundTimer.StartRound(RoundTimer.DefaultRoundSeconds);
 
         // Only Granny's chosen weapon exists in the house; both players switch it on so both see it.
-        if (GrannyWeapon != WeaponType.None)
+        if (GrannyWeapon == WeaponType.None) yield break;
+        GrannyWeaponHolder.Show(GrannyWeapon);
+        if (role != PlayerRole.Granny) yield break;
+
+        // Granny's headset must OWN the weapon on the network before it goes in her hand. Otherwise the
+        // owner (the master client) keeps sending its old position, and the weapon snaps back to where
+        // it lies in the house.
+        var weapon = GrannyWeaponHolder.Find(GrannyWeapon);
+        var weaponObject = weapon != null ? weapon.GetComponent<NetworkObject>() : null;
+        if (weaponObject != null)
         {
-            yield return null;
-            if (role == PlayerRole.Granny) GrannyWeaponHolder.Equip(GrannyWeapon);
-            else GrannyWeaponHolder.Show(GrannyWeapon);
+            waited = 0f;
+            while (!weaponObject.IsValid && waited < 3f) { yield return null; waited += Time.unscaledDeltaTime; }
+            if (weaponObject.IsValid && !weaponObject.HasStateAuthority)
+            {
+                weaponObject.RequestStateAuthority();
+                waited = 0f;
+                while (!weaponObject.HasStateAuthority && waited < 3f) { yield return null; waited += Time.unscaledDeltaTime; }
+            }
+            Debug.Log($"[NetworkRoleSelect] Granny owns the {GrannyWeapon}: {weaponObject.HasStateAuthority}");
         }
+        yield return null;
+        GrannyWeaponHolder.Equip(GrannyWeapon);
     }
 }

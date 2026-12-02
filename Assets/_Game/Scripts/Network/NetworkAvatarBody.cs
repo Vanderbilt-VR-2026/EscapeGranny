@@ -50,8 +50,22 @@ public class NetworkAvatarBody : NetworkBehaviour
     // Re-checked every frame because PlayerHideState switches all renderers back on (see LateUpdate).
     private readonly System.Collections.Generic.List<Renderer> keepHidden = new System.Collections.Generic.List<Renderer>();
 
+    private FusionNetworkPlayer networkPlayer;
+    private bool blueHandsHidden;
+    private GameObject copiedLeftHand, copiedRightHand; // the role's hand models, on the other player's avatar
+    private PlayerHideState hideState;
+
     public override void Spawned()
     {
+        // FusionNetworkPlayer keeps Ground Contact (an old floor marker) at height 0 under the head, and it
+        // has a solid collider: the player ends up standing on their own marker, so they can't walk down
+        // the basement stairs (they float out at ground level). The real bodies replace the marker, so
+        // turn its collider off and hide it.
+        var player = GetComponent<FusionNetworkPlayer>();
+        var groundContact = player != null ? player.GroundContact : null;
+        if (groundContact != null)
+            foreach (var col in groundContact.GetComponentsInChildren<Collider>(true)) col.enabled = false;
+
         if (HasStateAuthority)
         {
             Role = PickRole();
@@ -93,11 +107,20 @@ public class NetworkAvatarBody : NetworkBehaviour
         keepHidden.Clear();
         foreach (var part in dummyParts)
             if (part != null) keepHidden.AddRange(part.GetComponentsInChildren<Renderer>(true));
+        var owner = GetComponent<FusionNetworkPlayer>();
+        var marker = owner != null ? owner.GroundContact : null;
+        if (marker != null) keepHidden.AddRange(marker.GetComponentsInChildren<Renderer>(true));
 
         if (HasStateAuthority) PlayerSpeed.SetRole(Role == PlayerRole.Granny ? grannySpeed : 1f);
 
         // On our own headset the model would block the camera, so only the other player sees it.
         if (HasStateAuthority) keepHidden.AddRange(activeBody.GetComponentsInChildren<Renderer>(true));
+
+        // The old blue avatar hands. Our own: always hidden (the rig shows the role's hand models).
+        // The other player's: hidden once their role's hand models are copied on (see LateUpdate).
+        networkPlayer = GetComponent<FusionNetworkPlayer>();
+        blueHandsHidden = false; // keepHidden was just cleared
+        if (HasStateAuthority || copiedLeftHand != null) HideBlueHands();
 
         Debug.Log($"[NetworkAvatarBody] Player {Object.StateAuthority} is {Role}, model {MeasureBounds(activeBody).size.y:0.00} m tall");
     }
@@ -147,7 +170,66 @@ public class NetworkAvatarBody : NetworkBehaviour
     // so hiding a Prisoner from the other player still works.
     private void LateUpdate()
     {
+        if (Object != null && Object.IsValid && !HasStateAuthority && copiedLeftHand == null) CopyRoleHands();
         foreach (var r in keepHidden) if (r != null && r.enabled) r.enabled = false;
+
+        // The copied hands aren't in PlayerHideState's list, so hide them with the rest of the body.
+        if (copiedLeftHand != null)
+        {
+            if (hideState == null) hideState = GetComponent<PlayerHideState>();
+            bool visible = hideState == null || !hideState.IsHidden;
+            if (copiedLeftHand.activeSelf != visible) copiedLeftHand.SetActive(visible);
+            if (copiedRightHand != null && copiedRightHand.activeSelf != visible) copiedRightHand.SetActive(visible);
+        }
+    }
+
+    private void HideBlueHands()
+    {
+        if (blueHandsHidden || networkPlayer == null) return;
+        blueHandsHidden = true;
+        if (networkPlayer.leftHand != null) keepHidden.AddRange(networkPlayer.leftHand.GetComponentsInChildren<Renderer>(true));
+        if (networkPlayer.rightHand != null) keepHidden.AddRange(networkPlayer.rightHand.GetComponentsInChildren<Renderer>(true));
+    }
+
+    // The other player's avatar: copy their role's hand models from this headset's own rig (where
+    // GrannyHandsSwitch keeps both roles' hands) onto the avatar's synced hands, in the same pose they
+    // have on a controller, then hide the blue hands. Tried each frame until the house's rig exists.
+    private void CopyRoleHands()
+    {
+        if (networkPlayer == null || networkPlayer.leftHand == null || Role == PlayerRole.None) return;
+        var switcher = FindFirstObjectByType<GrannyHandsSwitch>();
+        if (switcher == null) return;
+
+        copiedLeftHand = CopyHand(switcher.HandModel(Role, true), "XR Origin (XR Rig)/Camera Offset/Left Controller", networkPlayer.leftHand);
+        copiedRightHand = CopyHand(switcher.HandModel(Role, false), "XR Origin (XR Rig)/Camera Offset/Right Controller", networkPlayer.rightHand);
+        if (copiedLeftHand != null || copiedRightHand != null) HideBlueHands();
+    }
+
+    private static GameObject CopyHand(GameObject model, string controllerPath, Transform avatarHand)
+    {
+        var controller = GameObject.Find(controllerPath);
+        if (model == null || controller == null || avatarHand == null) return null;
+
+        // Where the model sits relative to its controller, so it sits the same way on the avatar's hand
+        // (the avatar's hand follows that player's controller exactly).
+        var c = controller.transform;
+        Vector3 localPosition = c.InverseTransformPoint(model.transform.position);
+        Quaternion localRotation = Quaternion.Inverse(c.rotation) * model.transform.rotation;
+        Vector3 worldScale = model.transform.lossyScale;
+
+        var copy = Instantiate(model, avatarHand);
+        copy.name = model.name + " (other player)";
+        // Only the looks: no XR scripts, colliders or physics from the rig (scripts first, since a script
+        // can require a collider or Rigidbody and block removing it).
+        foreach (var script in copy.GetComponentsInChildren<MonoBehaviour>(true)) DestroyImmediate(script);
+        foreach (var col in copy.GetComponentsInChildren<Collider>(true)) DestroyImmediate(col);
+        foreach (var rb in copy.GetComponentsInChildren<Rigidbody>(true)) DestroyImmediate(rb);
+        copy.transform.localPosition = localPosition;
+        copy.transform.localRotation = localRotation;
+        Vector3 parentScale = avatarHand.lossyScale;
+        copy.transform.localScale = new Vector3(worldScale.x / parentScale.x, worldScale.y / parentScale.y, worldScale.z / parentScale.z);
+        copy.SetActive(true);
+        return copy;
     }
 
     // Height of the nearest floor under the head. Starts a little above the head, because without a

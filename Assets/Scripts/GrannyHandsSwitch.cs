@@ -18,6 +18,15 @@ public class GrannyHandsSwitch : MonoBehaviour
 
     private float nextCheck;
 
+    // The hand model for a role, so NetworkAvatarBody can copy it onto the OTHER player's avatar
+    // (the models here are only on this headset's own rig). Null if that slot is empty.
+    public GameObject HandModel(PlayerRole role, bool left)
+    {
+        if (role == PlayerRole.Granny) return left ? leftHand : rightHand;
+        if (role == PlayerRole.Prisoner) return left ? prisonerLeftHand : prisonerRightHand;
+        return null;
+    }
+
     private void Update()
     {
         if (Time.unscaledTime < nextCheck) return;

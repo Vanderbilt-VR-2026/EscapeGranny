@@ -28,8 +28,10 @@ public class PrisonerHealth : NetworkBehaviour
     [SerializeField] private float hitboxRadius = 0.3f;
     [Tooltip("Seconds the GRANNY WINS message shows before everyone goes back to the Lobby.")]
     [SerializeField, Min(0f)] private float endRoundDelay = 5f;
-    [Tooltip("Material for the blood drops: Universal Render Pipeline/Particles/Unlit, dark red.")]
+    [Tooltip("Material for the blood: Universal Render Pipeline/Particles/Unlit, Surface Type Transparent, white.")]
     [SerializeField] private Material bloodMaterial;
+    [Tooltip("While injured, a drop of blood lands on the floor every this many metres walked (a trail Granny can follow).")]
+    [SerializeField, Min(0.2f)] private float dripEveryMetres = 1.2f;
 
     // Where the last hit landed, so both headsets spray blood in the same spot. Set before Damage.
     [Networked] public Vector3 LastHitPoint { get; private set; }
@@ -46,6 +48,8 @@ public class PrisonerHealth : NetworkBehaviour
     private CapsuleCollider hitbox;
     private bool roundEnding;
     private int shownDamage; // the Damage this headset has already shown blood for
+    private Vector3 lastDripFeet;
+    private float walkedSinceDrip;
 
     public override void Spawned()
     {
@@ -114,6 +118,27 @@ public class PrisonerHealth : NetworkBehaviour
         hitbox.enabled = hittable;
         if (hittable)
             hitbox.transform.position = avatar.FeetPosition + Vector3.up * (hitboxHeight / 2f);
+        LeaveDrips();
+    }
+
+    // Injured: drops of blood on the floor as the Prisoner walks, on both headsets (each sees them move).
+    private void LeaveDrips()
+    {
+        Vector3 feet = avatar.FeetPosition;
+        if (!IsInjured || (hideState != null && hideState.IsHidden))
+        {
+            lastDripFeet = feet;
+            return;
+        }
+        float step = Vector3.Distance(new Vector3(feet.x, 0f, feet.z), new Vector3(lastDripFeet.x, 0f, lastDripFeet.z));
+        lastDripFeet = feet;
+        if (step > 1f) return; // a teleport or respawn, not walking
+
+        walkedSinceDrip += step;
+        if (walkedSinceDrip < dripEveryMetres) return;
+        walkedSinceDrip = 0f;
+        Vector3 side = new Vector3(Random.Range(-0.15f, 0.15f), 0.5f, Random.Range(-0.15f, 0.15f));
+        BloodEffect.Drip(feet + side, bloodMaterial);
     }
 
     private IEnumerator EndRound()
