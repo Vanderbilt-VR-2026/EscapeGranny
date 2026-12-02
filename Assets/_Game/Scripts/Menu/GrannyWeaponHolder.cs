@@ -30,6 +30,10 @@ public class GrannyWeaponHolder : MonoBehaviour
 
     private XRBaseInputInteractor hand;
 
+    /// <summary>The weapon object in the house for this weapon type (switched on or off), or null.</summary>
+    public static GameObject Find(WeaponType weapon) =>
+        WeaponObjectNames.TryGetValue(weapon, out var objectName) ? FindInScene(objectName) : null;
+
     /// <summary>
     /// Switches Granny's weapon on without putting it in a hand. Used on the Prisoner's headset in a
     /// networked game, so the Prisoner sees the weapon Granny is holding.
