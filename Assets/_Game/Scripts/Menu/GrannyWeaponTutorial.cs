@@ -1,167 +1,106 @@
 // GrannyWeaponTutorial.cs
 //
-// Granny's "how to use your weapon" screen, shown after she confirms a weapon on the loadout screen
-// and before she's dropped into the house. Works like PrisonerBriefing: fills in the text for the
-// weapon she picked, READY starts the game, BACK returns to the weapon picker.
-// {fuse} in the bomb text is replaced with the fuse time, e.g. "2.5".
+// Granny's briefing, shown after she confirms a weapon and before she's dropped into the house. A
+// slideshow that looks and works exactly like the prisoner's (see BriefingSlideshow): MISSION,
+// CONTROLS, THE HUNT, then YOUR <WEAPON> with the text and video for the weapon she picked.
+// BACK on the first slide returns to the weapon picker.
+// In any text, {fuse} is replaced with the bomb's fuse time and {cooldown} with the weapon cooldown.
 //
-// Optional video: give a weapon a Video Clip and it loops on the left of the screen, with the text
-// card moved to the right. A weapon without a clip shows the text on its own, as before.
+// Videos: Controls reuses the prisoner's Tutorial_Controls clip. THE HUNT shows a "coming soon"
+// placeholder until a Tutorial_Hunt clip is added. Each weapon slide uses Tutorial_Axe / _Knife /
+// _Gun / _Bomb. Drop a clip with that name into Assets/_Game/Video/ and rebuild the menu, or drag it
+// into the matching Video field on GrannyTutorialPanel.
 //
-// Setup: Tools > Escape Granny > Build Main Menu adds this panel and its video area (and finds the
-// Tutorial_*.mp4 clips) through GrannyTutorialPanelBuilder.
-// (Or by hand: put this on GrannyTutorialPanel, drag in the Heading and body Text, and hook up
-//   READY Button OnClick -> GrannyWeaponTutorial.OnReadyPressed
-//   BACK  Button OnClick -> GrannyWeaponTutorial.OnBackPressed
-// then drag the panel into MenuController's Granny Tutorial Panel field.)
+// Setup: Tools > Escape Granny > Build Main Menu builds this panel (GrannyTutorialPanelBuilder copies
+// the prisoner's briefing so both match) and fills in every field.
 
 using UnityEngine;
-using UnityEngine.UI;
-using UnityEngine.Video;
 
-public class GrannyWeaponTutorial : MonoBehaviour
+public class GrannyWeaponTutorial : BriefingSlideshow
 {
-    [SerializeField] private MenuController menuController;
-    [SerializeField] private Text headingText;
-    [SerializeField] private Text bodyText;
-
-    [Tooltip("Font size of the instructions. Lower it if the text runs past the edge of its card.")]
-    [SerializeField, Range(10, 40)] private int bodyFontSize = 18;
-    [Tooltip("Font size used when a weapon has no video (the card is wider then).")]
-    [SerializeField, Range(10, 40)] private int bodyFontSizeNoVideo = 24;
-
     [Tooltip("Keep in sync with Fuse Time on the Bomb script on Bomb_Root (2.5 s by default).")]
     [SerializeField] private float bombFuseSeconds = 2.5f;
+    [Tooltip("Keep in sync with Attack Cooldown on the weapon scripts (10 s on every weapon).")]
+    [SerializeField] private float weaponCooldownSeconds = 10f;
 
-    [Header("Text (shown for every weapon, after the weapon's own text)")]
-    [TextArea(2, 6)]
+    [Header("Slides shown for every weapon")]
+    [SerializeField] private Slide mission = new Slide("MISSION",
+        "•  Find the Prisoner and kill them before they escape and before time runs out.\n" +
+        "•  The Prisoner wins if they unlock the front door and get out.\n" +
+        "•  If time runs out, nobody wins.");
+
+    [SerializeField] private Slide controls = new Slide("CONTROLS",
+        "•  LEFT joystick: walk\n" +
+        "•  RIGHT joystick: turn\n" +
+        "•  Side GRIP button: grab and hold your weapon\n" +
+        "•  TRIGGER: use your weapon (gun) and press menu buttons",
+        "Tutorial_Controls");
+
+    [SerializeField] private Slide hunt = new Slide("THE HUNT",
+        "•  You're slower than the Prisoner, so listen for them.\n" +
+        "•  Doors, drawers, dropped things and footsteps all make noise.\n" +
+        "•  The Prisoner can hide in beds and lockers. Check them.",
+        "Tutorial_Hunt");
+
+    [Header("Last slide: the weapon she picked")]
+    [TextArea(1, 3)]
     [SerializeField] private string gripRule =
-        "Keep holding the side GRIP button the whole time. If you let go you'll drop your weapon, " +
-        "and the noise will reveal your position.";
+        "•  Keep holding GRIP. Dropping your weapon makes noise.";
 
-    [Header("Text for each weapon")]
-    [TextArea(2, 6)]
-    [SerializeField] private string axeText =
-        "Swing the axe to strike. Anything it hits gets scratched.\n" +
-        "Get within arm's reach of the prisoner and swing.";
+    [SerializeField] private Slide axe = new Slide("YOUR AXE",
+        "•  Swing hard to strike. Two hits kill.\n" +
+        "•  After a hit, wait {cooldown} seconds before it can hurt again.\n" +
+        "•  It's heavy, so you walk a little slower while holding it.",
+        "Tutorial_Axe");
 
-    [TextArea(2, 6)]
-    [SerializeField] private string knifeText =
-        "Swing or thrust the knife to strike. Anything it hits gets scratched.\n" +
-        "Get within arm's reach of the prisoner and thrust.";
+    [SerializeField] private Slide knife = new Slide("YOUR KNIFE",
+        "•  Swing hard to strike. Two hits kill.\n" +
+        "•  After a hit, wait {cooldown} seconds before it can hurt again.\n" +
+        "•  It's light, so you walk a little faster while holding it.",
+        "Tutorial_Knife");
 
-    [TextArea(2, 6)]
-    [SerializeField] private string gunText =
-        "Aim, then press the front TRIGGER button to shoot.\n" +
-        "Ammo is limited, so make every bullet count.";
+    [SerializeField] private Slide gun = new Slide("YOUR GUN",
+        "•  Aim, then pull the TRIGGER to shoot.\n" +
+        "•  10 bullets for the whole round. Four hits kill.\n" +
+        "•  You can fire once every {cooldown} seconds. The shot is heard across the house.",
+        "Tutorial_Gun");
 
-    [TextArea(2, 6)]
-    [SerializeField] private string bombText =
-        "Pull the pin out with your other hand to arm the bomb.\n" +
-        "Then throw it. The fuse starts when it leaves your hand, and it explodes {fuse} seconds later.";
+    [SerializeField] private Slide bomb = new Slide("YOUR BOMB",
+        "•  Hold the bomb. Pull the pin out with your OTHER controller (GRIP).\n" +
+        "•  Throw it. It explodes {fuse} s after leaving your hand.\n" +
+        "•  Kills within 1.5 m, wounds farther out (two wounds kill).\n" +
+        "•  A new bomb appears in your hand {cooldown} s after each throw.",
+        "Tutorial_Bomb");
 
-    [Header("Video for each weapon (optional)")]
-    [SerializeField] private VideoClip axeVideo;
-    [SerializeField] private VideoClip knifeVideo;
-    [SerializeField] private VideoClip gunVideo;
-    [SerializeField] private VideoClip bombVideo;
-
-    [Header("Video display (filled in by the Add Videos tool)")]
-    [SerializeField] private GameObject videoFrame;
-    [SerializeField] private RawImage videoImage;
-    [SerializeField] private VideoPlayer videoPlayer;
-    [Tooltip("The text card, moved aside to make room for the video.")]
-    [SerializeField] private RectTransform textCard;
-    [SerializeField] private Vector2 cardPositionWithVideo = new Vector2(232f, -45f);
-    [SerializeField] private Vector2 cardSizeWithVideo = new Vector2(400f, 252f);
-
-    private Vector2 cardPositionNoVideo, cardSizeNoVideo;
-    private bool layoutSaved;
-    private RenderTexture videoTexture;
-
-    private void Awake()
-    {
-        if (textCard != null)
-        {
-            cardPositionNoVideo = textCard.anchoredPosition;
-            cardSizeNoVideo = textCard.sizeDelta;
-            layoutSaved = true;
-        }
-    }
-
-    private void OnEnable()
+    protected override Slide[] GetSlides()
     {
         var weapon = GameSession.Instance != null ? GameSession.Instance.SelectedWeapon : WeaponType.None;
-
-        string name, howTo;
-        VideoClip clip;
-        switch (weapon)
+        Slide picked = weapon switch
         {
-            case WeaponType.Axe:   name = "AXE";   howTo = axeText;   clip = axeVideo; break;
-            case WeaponType.Knife: name = "KNIFE"; howTo = knifeText; clip = knifeVideo; break;
-            case WeaponType.Gun:   name = "GUN";   howTo = gunText;   clip = gunVideo; break;
-            case WeaponType.Bomb:  name = "BOMB";  howTo = bombText.Replace("{fuse}", bombFuseSeconds.ToString("0.#")); clip = bombVideo; break;
-            default:               name = "WEAPON"; howTo = ""; clip = null; break;
-        }
+            WeaponType.Axe => axe,
+            WeaponType.Knife => knife,
+            WeaponType.Gun => gun,
+            WeaponType.Bomb => bomb,
+            _ => null,
+        };
+        if (picked == null) return new[] { mission, controls, hunt };
 
-        if (headingText != null) headingText.text = $"HOW TO USE THE {name}";
-        if (bodyText != null) bodyText.text = string.IsNullOrEmpty(howTo) ? gripRule : howTo + "\n\n" + gripRule;
-
-        ShowVideo(clip);
-    }
-
-    private void OnDisable()
-    {
-        if (videoPlayer != null) videoPlayer.Stop();
-    }
-
-    private void OnDestroy()
-    {
-        if (videoTexture != null) videoTexture.Release();
-    }
-
-    private void ShowVideo(VideoClip clip)
-    {
-        bool show = clip != null && videoPlayer != null && videoImage != null;
-
-        if (videoFrame != null) videoFrame.SetActive(show);
-        if (textCard != null && layoutSaved)
+        // The grip rule goes under every weapon's own text.
+        var last = new Slide(picked.title, picked.text + "\n" + gripRule)
         {
-            textCard.anchoredPosition = show ? cardPositionWithVideo : cardPositionNoVideo;
-            textCard.sizeDelta = show ? cardSizeWithVideo : cardSizeNoVideo;
-        }
-        if (bodyText != null)
-        {
-            // A fixed size (not Best Fit), so every weapon's text looks the same and stays inside the card.
-            bodyText.resizeTextForBestFit = false;
-            bodyText.fontSize = show ? bodyFontSize : bodyFontSizeNoVideo;
-            bodyText.horizontalOverflow = HorizontalWrapMode.Wrap;
-        }
-        if (!show) return;
-
-        if (videoTexture == null)
-        {
-            videoTexture = new RenderTexture(1280, 720, 0);
-            videoTexture.Create();
-        }
-        videoImage.texture = videoTexture;
-
-        videoPlayer.playOnAwake = false;
-        videoPlayer.isLooping = true;
-        videoPlayer.audioOutputMode = VideoAudioOutputMode.None;
-        videoPlayer.renderMode = VideoRenderMode.RenderTexture;
-        videoPlayer.targetTexture = videoTexture;
-        videoPlayer.clip = clip;
-        videoPlayer.Play();
+            hasVideo = picked.hasVideo,
+            video = picked.video,
+            videoFile = picked.videoFile,
+        };
+        return new[] { mission, controls, hunt, last };
     }
 
-    public void OnReadyPressed()
+    protected override void OnBackFromFirstSlide()
     {
-        menuController.StartGame();
+        if (menuController != null) menuController.ShowGrannyLoadout();
     }
 
-    public void OnBackPressed()
-    {
-        menuController.ShowGrannyLoadout();
-    }
+    protected override string FillIn(string text) => text
+        .Replace("{fuse}", bombFuseSeconds.ToString("0.#"))
+        .Replace("{cooldown}", weaponCooldownSeconds.ToString("0.#"));
 }
