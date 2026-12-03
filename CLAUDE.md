@@ -68,13 +68,14 @@ New work goes in `Assets/_Game/` (`Scripts/`, `Prefabs/`, `Materials/`, `Models/
 Personal test scenes: `Assets/_Game/Scenes/Test_<YourName>.unity`.
 
 ## Scenes and build order
-- **Build Settings (enabled):** index **0 = `Scenes/Lobby Scene`**, index **1 = `House_Bishal`**.
-  `FusionPlayerSpawnerAndLobbyController` uses `LobbySceneBuildIndex = 0` and `GameSceneBuildIndex = 1`, so
+- **Build Settings (all enabled):** **0 = `Scenes/Lobby Scene`**, **1 = `_Game/Scenes/MainMenu`**,
+  **2 = `House_Bishal`**, **3 = `Scenes/Success_Scene`**, **4 = `Scenes/Weapons & Objects`**.
+  The `Fusion Player Spawner and Lobby Controller` prefab uses `LobbySceneBuildIndex = 0`,
+  `GameSceneBuildIndex = 1` (the menu) and `NetworkRoleSelect.houseSceneBuildIndex = 2`, so
   **reordering the build list breaks networking** unless you update the prefab's fields too.
-- `_Game/Scenes/MainMenu.unity` (role and weapon menu) is **not yet wired into the networked flow**: it's
-  disabled in the build list, `MenuController.StartGame()` only logs, and role claims use
-  `LocalRoleClaimService` (Inspector checkboxes fake the other player). The plan is to replace it with a
-  networked `IRoleClaimService` and merge the menu into the lobby flow.
+- **Flow:** Lobby (2/2 players) → the lobby controller loads MainMenu for both → `NetworkRoleSelect`
+  handles role claims, Granny's weapon and READY → the master loads `House_Bishal` → round ends → back to
+  the Lobby. Opened on its own, MainMenu still works offline (`LocalRoleClaimService`).
 - `GameSession` (DontDestroyOnLoad singleton) carries `SelectedRole` (`PlayerRole`) and `SelectedWeapon`
   (`WeaponType`) across scenes. This is the single source of truth for "who is Granny"; read it from there.
 
