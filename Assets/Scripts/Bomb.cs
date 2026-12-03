@@ -11,8 +11,8 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 /// bomb appears at the hand that threw it.
 /// For multiplayer, also add NetworkBomb + XRGrabNetworkInteractable: then the same bomb is reset
 /// into the hand instead of a new local copy, so the other player sees it too.
-/// Damage: the Prisoner within Kill Radius takes Close Damage (2 = dead), further out but within
-/// Radius takes Far Damage (1 = injured). Respawn Delay is the bomb's cooldown.
+/// Damage: the Prisoner within Kill Radius takes Kill Damage (4 = dead), further out but within
+/// Radius takes Edge Damage (2 = half their health). Attack Cooldown is the wait for the next bomb.
 /// Sounds: pin click, throw whoosh and explosion, heard by both players. Leave the clips empty to use
 /// the placeholders from Tools > Escape Granny > Generate Weapon Sounds.
 /// </summary>
@@ -32,10 +32,10 @@ public class Bomb : MonoBehaviour
     [SerializeField] float radius = 3f;
     [SerializeField] float force = 300f;
     [SerializeField] float upwardsModifier = 0.5f;
-    [Tooltip("The Prisoner this close takes Close Damage; further out (up to Radius) takes Far Damage.")]
+    [Tooltip("The Prisoner this close takes Kill Damage; further out (up to Radius) takes Edge Damage.")]
     [SerializeField] float killRadius = 1.5f;
-    [SerializeField, Min(0)] int closeDamage = 2;
-    [SerializeField, Min(0)] int farDamage = 1;
+    [SerializeField, Min(0)] int killDamage = 4;
+    [SerializeField, Min(0)] int edgeDamage = 2;
     [SerializeField] GameObject explosionPrefab;
 
     [Header("Sounds (empty = use Resources/WeaponSounds/BombPin, BombThrow, BombExplosion)")]
@@ -52,7 +52,8 @@ public class Bomb : MonoBehaviour
 
     [Header("Respawn")]
     [SerializeField] GameObject bombPrefab;
-    [SerializeField] float respawnDelay = 0.75f;
+    [Tooltip("Seconds after the explosion before the next bomb appears in the hand. 10 on every weapon.")]
+    [SerializeField, Min(0f)] float attackCooldown = 10f;
     [SerializeField] float hoverSeconds = 5f;
 
     XRGrabInteractable grab;
@@ -229,7 +230,7 @@ public class Bomb : MonoBehaviour
         {
             if (hit.GetComponent<PlayerHitbox>() == null) continue;
             float distance = Vector3.Distance(pos, hit.ClosestPoint(pos));
-            int damage = distance <= killRadius ? closeDamage : farDamage;
+            int damage = distance <= killRadius ? killDamage : edgeDamage;
             if (damage > 0) PlayerHitbox.TryHit(hit, damage, hit.ClosestPoint(pos));
         }
     }
@@ -276,7 +277,7 @@ public class Bomb : MonoBehaviour
     // Online only, on the thrower's headset: move the same bomb back to the hand, then show it again everywhere.
     IEnumerator NetworkResetRoutine()
     {
-        yield return new WaitForSeconds(respawnDelay);
+        yield return new WaitForSeconds(attackCooldown);
         while (!pinReleased) yield return null;
 
         Transform hand = ThrowingHand();
@@ -316,7 +317,7 @@ public class Bomb : MonoBehaviour
 
     IEnumerator RespawnRoutine()
     {
-        yield return new WaitForSeconds(respawnDelay);
+        yield return new WaitForSeconds(attackCooldown);
 
         if (bombPrefab != null)
         {

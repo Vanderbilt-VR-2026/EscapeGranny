@@ -4,8 +4,10 @@
 // with the graphics chip (GPU) maxed out; these are the biggest savings that need no scene editing:
 //
 //   1. The outdoor landscape copied from the success scene ("Nature (from Success_Scene)": terrain,
-//      trees, cliffs, rocks and its own sun) is switched off until the escape door opens. Nobody can
+//      trees, cliffs, rocks and its own sun) is hidden until the escape door starts opening. Nobody can
 //      see outside before that (the house has no windows), but it was drawn every frame anyway.
+//      The ground stays solid the whole time, so nobody can fall by walking out early, and the rest
+//      comes back a couple of objects per frame while the door swings, so the game doesn't freeze.
 //   2. Fixed foveated rendering: the edges of each eye's view are drawn at lower resolution, where
 //      the lenses blur them anyway. "Dynamic" means it only goes as far as needed to keep 72 fps.
 //   3. No real-time shadows from any light (the project already says "shadows off on Quest"): even if
@@ -15,6 +17,7 @@
 // off, change the matching constant below.
 
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -27,7 +30,14 @@ public class QuestPerformance : MonoBehaviour
 
     private static QuestPerformance instance;
 
-    private GameObject outdoors;
+    // Grass and land detail is trimmed, because drawing the whole field makes the Quest stutter.
+    private const float GrassDistance = 40f;
+    private const float GrassDensity = 0.4f;
+    private const float LandPixelError = 15f;
+    private const int ObjectsPerFrame = 2;
+
+    private readonly List<Terrain> hiddenLand = new List<Terrain>();
+    private readonly List<GameObject> hiddenObjects = new List<GameObject>();
     private EscapeDoor escapeDoor;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -54,20 +64,55 @@ public class QuestPerformance : MonoBehaviour
             // Only hide it if there's an escape door to bring it back; otherwise leave it alone.
             escapeDoor = FindFirstObjectByType<EscapeDoor>();
             if (escapeDoor == null) return;
-            outdoors = root;
-            outdoors.SetActive(false);
+            foreach (Transform group in root.transform) HideGroup(group);
             Debug.Log("[QuestPerformance] Outdoors hidden until the escape door opens.");
         }
     }
 
+    // The land is only made invisible (its collider keeps working). Everything else is switched off.
+    private void HideGroup(Transform group)
+    {
+        if (!group.gameObject.activeSelf) return;
+
+        if (group.TryGetComponent(out Terrain land))
+        {
+            land.detailObjectDistance = Mathf.Min(land.detailObjectDistance, GrassDistance);
+            land.detailObjectDensity = Mathf.Min(land.detailObjectDensity, GrassDensity);
+            land.heightmapPixelError = Mathf.Max(land.heightmapPixelError, LandPixelError);
+            land.enabled = false;
+            hiddenLand.Add(land);
+            return;
+        }
+
+        if (group.childCount == 0) Hide(group.gameObject); // the sun
+        foreach (Transform child in group) Hide(child.gameObject);
+    }
+
+    private void Hide(GameObject thing)
+    {
+        if (!thing.activeSelf) return;
+        thing.SetActive(false);
+        hiddenObjects.Add(thing);
+    }
+
     private void Update()
     {
-        // Show the outdoors the moment the escape door opens, so the player sees it through the doorway.
-        if (outdoors == null || outdoors.activeSelf) return;
-        if (escapeDoor == null || escapeDoor.IsOpen)
+        if (hiddenLand.Count == 0 && hiddenObjects.Count == 0) return;
+        if (escapeDoor != null && !escapeDoor.IsOpening) return;
+
+        // The land first, then a few trees and rocks per frame until everything is back.
+        if (hiddenLand.Count > 0)
         {
-            outdoors.SetActive(true);
-            Debug.Log("[QuestPerformance] Escape door open: outdoors shown.");
+            foreach (var land in hiddenLand) if (land != null) land.enabled = true;
+            hiddenLand.Clear();
+            Debug.Log("[QuestPerformance] Escape door opening: showing the outdoors.");
+            return;
+        }
+        for (int i = 0; i < ObjectsPerFrame && hiddenObjects.Count > 0; i++)
+        {
+            var thing = hiddenObjects[hiddenObjects.Count - 1];
+            hiddenObjects.RemoveAt(hiddenObjects.Count - 1);
+            if (thing != null) thing.SetActive(true);
         }
     }
 

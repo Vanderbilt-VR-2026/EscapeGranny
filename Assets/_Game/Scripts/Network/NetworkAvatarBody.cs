@@ -42,6 +42,17 @@ public class NetworkAvatarBody : NetworkBehaviour
     [Tooltip("Seconds the body takes to fall to the floor when the Prisoner dies.")]
     [SerializeField, Min(0.1f)] private float fallSeconds = 0.8f;
 
+    // The Prisoner's animator values (Tools > Escape Granny > Set Up Prisoner Animations adds them).
+    public const string SpeedParameter = "Speed";
+    public const string WalkRateParameter = "WalkRate";
+    public const string DeathState = "Death";
+    [Tooltip("Speed (m/s) at which the walk animation's feet match the floor. Higher = slower legs.")]
+    [SerializeField, Min(0.1f)] private float walkAnimationSpeed = 1.5f;
+
+    private Animator walkAnimator; // null if this body has no walk animation (Granny has no skeleton)
+    private Vector3 lastFeet;
+    private Vector3 walkVelocity;
+
     private GameObject activeBody;
     private bool fallen; // dead: the body lies where it fell instead of following the head
     private float pivotAboveFeet; // the model's pivot can be at its feet or its middle
@@ -103,6 +114,10 @@ public class NetworkAvatarBody : NetworkBehaviour
         foreach (var skinned in activeBody.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             skinned.updateWhenOffscreen = true;
 
+        walkAnimator = activeBody.GetComponentInChildren<Animator>();
+        if (walkAnimator != null && (walkAnimator.runtimeAnimatorController == null ||
+            !System.Array.Exists(walkAnimator.parameters, p => p.name == SpeedParameter))) walkAnimator = null;
+
         // The dummy shapes would poke out of the model, so hide them everywhere.
         keepHidden.Clear();
         foreach (var part in dummyParts)
@@ -135,15 +150,39 @@ public class NetworkAvatarBody : NetworkBehaviour
         FeetPosition = new Vector3(head.position.x, FloorBelowHead(), head.position.z);
         body.position = FeetPosition + Vector3.up * pivotAboveFeet;
         body.rotation = Quaternion.Euler(0f, head.eulerAngles.y, 0f);
+        AnimateWalk(body);
     }
 
-    // Death (PrisonerHealth calls this on both headsets): the body stops following the head and tips
-    // over backwards around its feet, speeding up like a real fall, then stays on the floor.
+    // Moves the legs while the player moves. Worked out from the head's synced position, so it needs no
+    // networking of its own.
+    private void AnimateWalk(Transform body)
+    {
+        Vector3 moved = FeetPosition - lastFeet;
+        lastFeet = FeetPosition;
+        moved.y = 0f;
+        if (walkAnimator == null || Time.deltaTime <= 0f || moved.magnitude > 1f) return; // over 1 m = a teleport
+
+        // Smoothed, because the other player's position arrives in small steps.
+        walkVelocity = Vector3.Lerp(walkVelocity, moved / Time.deltaTime, 10f * Time.deltaTime);
+        float speed = walkVelocity.magnitude;
+        bool backwards = Vector3.Dot(walkVelocity, body.forward) < -0.3f * speed;
+        float rate = Mathf.Clamp(speed / walkAnimationSpeed, 0.5f, 2f);
+        walkAnimator.SetFloat(SpeedParameter, speed);
+        walkAnimator.SetFloat(WalkRateParameter, backwards ? -rate : rate);
+    }
+
+    // Death (PrisonerHealth calls this on both headsets): the body stops following the head, plays its
+    // death animation and stays on the floor. Without one, it tips over backwards around its feet.
     public void FallOver()
     {
         if (fallen || activeBody == null) return;
         fallen = true;
-        StartCoroutine(FallRoutine());
+
+        var animator = activeBody.GetComponentInChildren<Animator>();
+        if (animator != null && animator.runtimeAnimatorController != null && animator.HasState(0, Animator.StringToHash(DeathState)))
+            animator.CrossFadeInFixedTime(DeathState, 0.15f);
+        else
+            StartCoroutine(FallRoutine());
     }
 
     private System.Collections.IEnumerator FallRoutine()

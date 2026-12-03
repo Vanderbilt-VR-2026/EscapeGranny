@@ -4,6 +4,7 @@ using System.Linq;
 using Fusion;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
 /// <summary>
 /// The networked start menu: who is Granny, who is the Prisoner, Granny's weapon, and who pressed READY.
@@ -11,6 +12,8 @@ using UnityEngine.SceneManagement;
 /// role gets it (it greys out for the other) → Granny picks a weapon → both press READY → the master
 /// loads the house → each player is placed at a random spawn for their role, and only Granny's chosen
 /// weapon appears, in her hand, for both players to see.
+/// The round ends when the Prisoner dies, escapes, or time runs out: both see the result, then both go
+/// back to the Lobby, which leads to the start menu again.
 /// The menu scripts don't talk to Fusion themselves: LocalRoleClaimService and MenuController use this
 /// when it exists, and work offline as before when it doesn't (MainMenu opened on its own).
 /// Setup: put this on the "Fusion Player Spawner and Lobby Controller" prefab (next to that script), and
@@ -28,6 +31,10 @@ public class NetworkRoleSelect : NetworkBehaviour
     [SerializeField] private int houseSceneBuildIndex = 2;
     [Tooltip("Seconds to wait for the headset to report tracking before placing the player anyway.")]
     [SerializeField, Min(0f)] private float maxTrackingWait = 2.5f;
+    [Tooltip("Seconds the result (YOU WON / YOU LOST) shows before both players go back to the Lobby.")]
+    [SerializeField, Min(0f)] private float resultSeconds = 6f;
+    [Tooltip("Seconds between the Prisoner getting out of the front door and the result showing.")]
+    [SerializeField, Min(0f)] private float escapeSeconds = 5f;
 
     [Networked, OnChangedRender(nameof(RaiseChanged))] public PlayerRef GrannyPlayer { get; private set; }
     [Networked, OnChangedRender(nameof(RaiseChanged))] public PlayerRef PrisonerPlayer { get; private set; }
@@ -37,6 +44,13 @@ public class NetworkRoleSelect : NetworkBehaviour
     // The floor each starts on this round (-1 basement, 0 ground, 1 upper); never the same floor.
     [Networked] public int GrannyFloor { get; private set; }
     [Networked] public int PrisonerFloor { get; private set; }
+
+    // How the round ended, and when (shared network time) both players go back to the Lobby.
+    [Networked, OnChangedRender(nameof(ShowResult))] public RoundResult Result { get; private set; }
+    [Networked] private float ReturnTime { get; set; }
+
+    // The Prisoner unlocked the front door. Opens it on both headsets.
+    [Networked, OnChangedRender(nameof(OpenFrontDoor))] public NetworkBool FrontDoorOpen { get; private set; }
 
     // True once Fusion has connected this object, so its values and RPCs can be used.
     public bool IsReady => Object && Object.IsValid;
@@ -109,7 +123,48 @@ public class NetworkRoleSelect : NetworkBehaviour
     }
 #endif
 
+    // Called by whichever headset sees the round end.
+    public void RequestEndRound(RoundResult result) => RpcEndRound(result);
+
+    // Runs on both headsets when the result arrives.
+    private void ShowResult()
+    {
+        if (Result == RoundResult.None) return;
+        if (RoundTimer.Instance != null) RoundTimer.Instance.Hide();
+        StartCoroutine(ShowResultPanel(Result, RoleOf(Runner.LocalPlayer)));
+    }
+
+    // An escape is decided the moment the Prisoner is out, but they get a few seconds outside first.
+    private IEnumerator ShowResultPanel(RoundResult result, PlayerRole role)
+    {
+        if (result == RoundResult.PrisonerWon) yield return new WaitForSeconds(escapeSeconds);
+        // The other player may have left meanwhile, which takes everyone back to the Lobby early.
+        if (SceneManager.GetActiveScene().buildIndex == houseSceneBuildIndex) RoundEndScreen.ShowResult(result, role);
+    }
+
+    public void RequestOpenFrontDoor() => RpcOpenFrontDoor();
+
+    private void OpenFrontDoor()
+    {
+        if (!FrontDoorOpen) return;
+        var door = FindFirstObjectByType<EscapeDoor>();
+        if (door != null) door.OpenFromNetwork();
+    }
+
     // ---- Run on the master (state authority), who decides for both ----
+
+    [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+    private void RpcOpenFrontDoor() => FrontDoorOpen = true;
+
+    // The first result wins, so a kill and an escape at the same moment can't both count.
+    [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+    private void RpcEndRound(RoundResult result)
+    {
+        if (Result != RoundResult.None || SceneManager.GetActiveScene().buildIndex != houseSceneBuildIndex) return;
+        ReturnTime = Runner.SimulationTime + resultSeconds + (result == RoundResult.PrisonerWon ? escapeSeconds : 0f);
+        Result = result;
+        Debug.Log($"[NetworkRoleSelect] Round over: {result}");
+    }
 
     // First come, first served: a role already held by the other player is refused.
     [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
@@ -145,7 +200,8 @@ public class NetworkRoleSelect : NetworkBehaviour
         }
     }
 
-    // The master starts the round once both are ready, and ends it if a player leaves the house.
+    // The master starts the round once both are ready, and takes everyone back to the Lobby when it's
+    // over or a player leaves.
     public override void FixedUpdateNetwork()
     {
         if (!HasStateAuthority || loadingScene || Runner.IsSceneManagerBusy) return;
@@ -161,8 +217,11 @@ public class NetworkRoleSelect : NetworkBehaviour
             PrisonerFloor = prisonerFloor;
             LoadScene(houseSceneBuildIndex);
         }
-        else if (scene == houseSceneBuildIndex && Runner.ActivePlayers.Count() < 2)
-            LoadScene(lobby.LobbySceneBuildIndex);
+        else if (scene == houseSceneBuildIndex)
+        {
+            bool resultShown = Result != RoundResult.None && Runner.SimulationTime >= ReturnTime;
+            if (resultShown || Runner.ActivePlayers.Count() < 2) LoadScene(lobby.LobbySceneBuildIndex);
+        }
     }
 
     private void LoadScene(int buildIndex)
@@ -183,6 +242,8 @@ public class NetworkRoleSelect : NetworkBehaviour
             GrannyPlayer = PrisonerPlayer = PlayerRef.None;
             GrannyWeapon = WeaponType.None;
             GrannyReady = PrisonerReady = false;
+            Result = RoundResult.None;
+            FrontDoorOpen = false;
         }
 
         if (scene == houseSceneBuildIndex) StartCoroutine(PlaceLocalPlayer());
@@ -221,6 +282,7 @@ public class NetworkRoleSelect : NetworkBehaviour
                 OfflineGameLauncher.PutHeadOn(rig, cam.transform, spot, yaw);
             }
             Debug.Log($"[NetworkRoleSelect] {role} placed at {where}");
+            if (role == PlayerRole.Granny) rig.AddComponent<GrannyStaysInside>();
         }
 
         RoundTimer.StartRound(RoundTimer.DefaultRoundSeconds);
@@ -248,22 +310,16 @@ public class NetworkRoleSelect : NetworkBehaviour
             Debug.Log($"[NetworkRoleSelect] Granny owns the {GrannyWeapon}: {weaponObject.HasStateAuthority}");
         }
 
-        // Put it in her hand, then keep checking for a few seconds that she's really holding it. If anything
-        // took it away (the network snapping it back, the hand not ready yet), take ownership and try again.
-        // "Holding" = the weapon is at her right controller. (The grab's own "selected" flag can still read
-        // false while the hand holds it, which made this retry for nothing.)
-        var rightController = GameObject.Find("XR Origin (XR Rig)/Camera Offset/Right Controller");
-        for (int attempt = 1; attempt <= 6; attempt++)
+        // Put it in her hand, and keep trying until she really holds it. The rig switches a controller off
+        // while it's asleep or lying on a table, so it can take a while before there's a hand to put it in.
+        var grab = weapon != null ? weapon.GetComponentInChildren<XRGrabInteractable>(true) : null;
+        while (grab != null && !grab.isSelected && Result == RoundResult.None)
         {
-            yield return null;
-            bool equipped = GrannyWeaponHolder.Equip(GrannyWeapon);
+            if (GameObject.Find("XR Origin (XR Rig)/Camera Offset/Right Controller") != null)
+                GrannyWeaponHolder.Equip(GrannyWeapon);
             yield return new WaitForSeconds(0.5f);
-            bool holding = weapon != null && rightController != null &&
-                           Vector3.Distance(weapon.transform.position, rightController.transform.position) < 0.5f;
-            Debug.Log($"[NetworkRoleSelect] Weapon attempt {attempt}: equip {equipped}, holding {holding}");
-            if (holding) yield break;
-            if (weaponObject != null && weaponObject.IsValid && !weaponObject.HasStateAuthority) weaponObject.RequestStateAuthority();
         }
+        Debug.Log($"[NetworkRoleSelect] Granny is holding the {GrannyWeapon}: {grab != null && grab.isSelected}");
     }
 
     // Where this player starts: a random safe spot on their own floor (Granny and the Prisoner never

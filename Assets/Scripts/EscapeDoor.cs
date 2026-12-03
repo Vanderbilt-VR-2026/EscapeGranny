@@ -5,6 +5,7 @@ using UnityEngine.XR.Interaction.Toolkit.Interactables;
 /// <summary>
 /// Put on the Door_Hinge object (the pivot the door swings around).
 /// When the Padlock unlocks: the chain drops, the padlock falls, then the door swings open.
+/// Online, the other player's door opens too (NetworkRoleSelect).
 /// </summary>
 public class EscapeDoor : MonoBehaviour
 {
@@ -25,6 +26,7 @@ public class EscapeDoor : MonoBehaviour
     [SerializeField] bool mountPadlock = true;
 
     public bool IsOpen { get; private set; }
+    public bool IsOpening => opening || IsOpen;
 
     Quaternion closedRot;
     Rigidbody padlockRb;
@@ -62,6 +64,17 @@ public class EscapeDoor : MonoBehaviour
         if (opening || IsOpen) return;
         opening = true;
         StartCoroutine(OpenRoutine());
+
+        var online = NetworkRoleSelect.Instance;
+        if (online != null && online.IsReady && !online.FrontDoorOpen) online.RequestOpenFrontDoor();
+    }
+
+    // The other player opened it: unlock the padlock here as well, so the padlock, chains and door all
+    // do the same on this headset.
+    public void OpenFromNetwork()
+    {
+        if (padlock != null && padlock.IsLocked) padlock.SetLocked(false);
+        Open(); // does nothing if the padlock already opened it
     }
 
     IEnumerator OpenRoutine()
