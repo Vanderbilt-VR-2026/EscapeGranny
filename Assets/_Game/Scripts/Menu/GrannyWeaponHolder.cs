@@ -12,6 +12,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using UnityEngine.XR.Interaction.Toolkit.Attachment;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
@@ -90,6 +91,15 @@ public class GrannyWeaponHolder : MonoBehaviour
             rb.position = target.position;
             rb.rotation = target.rotation;
         }
+
+        // In her palm, not floating out on the ray: a far grab draws the white line and holds the weapon
+        // wherever the ray points, through walls and under the floor (let go there and it drops a floor).
+        grab.farAttachMode = InteractableFarAttachMode.Near;
+        // Follow the hand with physics, so walls and floors stop the weapon instead of it passing through
+        // (the knife and axe already work this way; the gun was set to Instantaneous, which ignores walls).
+        grab.movementType = XRBaseInteractable.MovementType.VelocityTracking;
+        // Make physics see the weapon at the hand now, so the hand counts it as a near grab.
+        Physics.SyncTransforms();
 
         // Hold it for her until she squeezes grip herself (see Update).
         hand.StartManualInteraction((IXRSelectInteractable)grab);
