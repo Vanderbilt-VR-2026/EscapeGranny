@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: 61c030a040d1d412cab2d06bd4622cf1
+guid: 593363a96fdc9414691c32bf64592ee5
 VideoClipImporter:
   externalObjects: {}
   serializedVersion: 3
@@ -11,8 +11,17 @@ VideoClipImporter:
   encodeAlpha: 0
   flipVertical: 0
   flipHorizontal: 0
-  importAudio: 1
-  targetSettings: {}
+  importAudio: 0
+  targetSettings:
+    :
+      enableTranscoding: 1
+      codec: 1
+      resizeFormat: 0
+      aspectRatio: 0
+      customWidth: 1512
+      customHeight: 1080
+      bitrateMode: 2
+      spatialQuality: 2
   userData: 
   assetBundleName: 
   assetBundleVariant: 
