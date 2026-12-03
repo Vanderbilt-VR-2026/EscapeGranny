@@ -58,6 +58,8 @@ public static class MenuThemeApplier
             case "Corner": SetColor(image, WithAlpha(theme.ash, 0.45f)); break;
             case "Divider": SetColor(image, theme.bloodRed); break;
             case "BriefCard": SetColor(image, theme.charcoal); break;
+            case "SlideVideoFrame": SetColor(image, theme.charcoal); break; // matches the briefing card
+            case "VideoPlaceholder": SetColor(image, WithAlpha(theme.voidBlack, 0.6f)); break;
             case "StageGlow": // the role's colour glowing behind its 3D character
                 SetColor(image, WithAlpha(RoleColor(image.transform, theme), 0.5f));
                 break;
@@ -71,7 +73,7 @@ public static class MenuThemeApplier
     {
         Color color;
         if (button.name.EndsWith("Portrait")) color = theme.charcoal; // role cards: dark, coloured by stripe + name
-        else if (button.name == "BackButton") color = theme.charcoal;
+        else if (button.name == "BackButton" || button.name == "SkipButton") color = theme.charcoal;
         else if (IsWeaponOption(button.transform)) color = theme.darkBrown;
         else color = theme.bloodRed; // PLAY, START, CONFIRM, READY
 
@@ -121,7 +123,7 @@ public static class MenuThemeApplier
                 text.color = theme.ash;
                 break;
 
-            case "Label" when button != null && button.name == "BackButton":
+            case "Label" when button != null && (button.name == "BackButton" || button.name == "SkipButton"):
                 text.font = theme.displayFont;
                 text.fontSize = theme.backLabelSize;
                 text.color = theme.ash;
@@ -187,6 +189,19 @@ public static class MenuThemeApplier
                 SetShadow(text.gameObject, WithAlpha(Color.black, 0.8f), new Vector2(3, -3));
                 break;
 
+            case "SlideTitle": // MISSION / CONTROLS / ... on the briefing card, in the role's colour
+                text.font = theme.displayFont;
+                text.fontSize = theme.headingSize;
+                text.color = RoleColor(text.transform, theme);
+                SetShadow(text.gameObject, WithAlpha(Color.black, 0.6f), new Vector2(2, -2));
+                break;
+
+            case "VideoPlaceholderText":
+                text.font = theme.displayFont;
+                text.fontSize = theme.smallSize;
+                text.color = WithAlpha(theme.ash, 0.6f);
+                break;
+
             case "Description":
                 text.font = theme.bodyFont;
                 text.fontSize = theme.bodySize;
@@ -199,6 +214,9 @@ public static class MenuThemeApplier
                 text.color = theme.bone;
                 break;
         }
+
+        // Shrink-to-fit text (the briefing slides) only shrinks if it can't spill out of its box.
+        if (text.resizeTextForBestFit) text.verticalOverflow = VerticalWrapMode.Truncate;
     }
 
     // Dark sky outside the windows and doorways: no blue default skybox. Fog, ambient light and the

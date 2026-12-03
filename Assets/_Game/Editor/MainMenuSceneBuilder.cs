@@ -26,8 +26,12 @@
 //                              stand on the right + START + BACK (RoleSelector; the characters come
 //                              from RoleCardModelBuilder)
 //           GrannyLoadoutPanel Axe / Knife / Gun / Bomb cards + CONFIRM + BACK (WeaponLoadout)
-//           PrisonerBriefPanel briefing card + READY + BACK               (PrisonerBriefing)
-//           GrannyTutorialPanel weapon tutorial with video + READY + BACK (GrannyTutorialPanelBuilder)
+//           PrisonerBriefPanel briefing slides (MISSION, CONTROLS, THE KEY, HIDING, ESCAPE), some
+//                              with a 7:5 video or a "coming soon" placeholder + NEXT/READY +
+//                              BACK + SKIP
+//                              (PrisonerBriefing)
+//           GrannyTutorialPanel Granny's briefing slides (MISSION, CONTROLS, THE HUNT, YOUR <WEAPON>), a
+//                               copy of the prisoner's panel (GrannyTutorialPanelBuilder)
 //     - XR Device Simulator, if its sample has been imported (keyboard and mouse fake VR for Macs).
 //       Tagged EditorOnly, so it's only in the Editor, never in a headset build.
 //   Then it applies the moodboard look (MenuThemeApplier), puts the 3D weapon models on the
@@ -497,37 +501,157 @@ public static class MainMenuSceneBuilder
         return loadout;
     }
 
+    // Briefing slides (canvas units). The content band runs from just under the divider (y 60) to just
+    // above the buttons (y -170). Slides with a video: a 7:5 video frame on the left, the text card on
+    // the right. Slides without: one wide text card. Both lines up at x -450..450.
+    const float BriefCenterY = -55f, BriefHeight = 230f;
+    static readonly Vector2 BriefVideoPosition = new Vector2(-289f, BriefCenterY);
+    static readonly Vector2 BriefVideoSize = new Vector2(BriefHeight * 7f / 5f, BriefHeight); // 322 x 230, 7:5
+    static readonly Vector2 BriefCardPositionWithVideo = new Vector2(169f, BriefCenterY);
+    static readonly Vector2 BriefCardSizeWithVideo = new Vector2(562f, BriefHeight);
+    static readonly Vector2 BriefCardPositionNoVideo = new Vector2(0f, BriefCenterY);
+    static readonly Vector2 BriefCardSizeNoVideo = new Vector2(900f, BriefHeight);
+    const float BriefVideoBorder = 4f;
+
     static GameObject BuildPrisonerBriefPanel(Transform canvas, MenuController controller)
     {
         var panel = CreatePanel("PrisonerBriefPanel", canvas, "Your briefing");
         var briefing = panel.AddComponent<PrisonerBriefing>();
 
-        // A dark card with a red bar down its left edge, like a mission objective screen.
-        var card = CreateImage("BriefCard", panel.transform, new Vector2(0, -40), new Vector2(760, 210));
+        // A dark card with a coloured bar down its left edge, like a mission objective screen.
+        var card = CreateImage("BriefCard", panel.transform, BriefCardPositionNoVideo, BriefCardSizeNoVideo);
         var accent = CreateImage("Accent", card.transform, Vector2.zero, Vector2.zero);
         accent.rectTransform.anchorMin = Vector2.zero;
         accent.rectTransform.anchorMax = new Vector2(0, 1);
         accent.rectTransform.pivot = new Vector2(0f, 0.5f);
         accent.rectTransform.sizeDelta = new Vector2(6, 0);
 
-        // Filled in by PrisonerBriefing when the panel is shown.
-        var body = CreateText("BriefingText", card.transform, "(briefing text)", 24);
-        Stretch(body.rectTransform);
-        body.rectTransform.offsetMin = new Vector2(36, 16);  // left, bottom padding
-        body.rectTransform.offsetMax = new Vector2(-24, -16); // right, top padding
-        body.alignment = TextAnchor.MiddleLeft;
+        // Top row of the card: the slide's title on the left, "2 / 5" on the right.
+        var title = CreateText("SlideTitle", card.transform, "MISSION", 40);
+        TopRow(title.rectTransform);
+        title.alignment = TextAnchor.MiddleLeft;
+        var step = CreateText("Step", card.transform, "1 / 5", 22);
+        TopRow(step.rectTransform);
+        step.alignment = TextAnchor.MiddleRight;
 
+        // Filled in by PrisonerBriefing for each slide. Shrinks a little if a slide's text runs long,
+        // so it never spills out of the card.
+        var body = CreateText("BriefingText", card.transform, "(briefing text)", 28);
+        Stretch(body.rectTransform);
+        body.rectTransform.offsetMin = new Vector2(36, 18);  // left, bottom padding
+        body.rectTransform.offsetMax = new Vector2(-28, -68); // right, top (room for the title row)
+        body.alignment = TextAnchor.UpperLeft;
+        body.lineSpacing = 1.1f;
+        body.resizeTextForBestFit = true;
+        body.resizeTextMinSize = 18;
+        body.resizeTextMaxSize = 28;
+
+        var video = BuildBriefVideoFrame(panel.transform, card.transform,
+            out var videoImage, out var videoPlayer, out var placeholder);
+
+        // NEXT and READY share the main button spot; only one shows at a time.
+        var next = CreateButton("NextButton", panel.transform, "NEXT", new Vector2(0, ActionY), ActionSize);
+        UnityEventTools.AddPersistentListener(next.onClick, briefing.OnNextPressed);
         var ready = CreateButton("ReadyButton", panel.transform, "READY", new Vector2(0, ActionY), ActionSize);
         MarkMainAction(ready);
         UnityEventTools.AddPersistentListener(ready.onClick, briefing.OnReadyPressed);
+        ready.gameObject.SetActive(false);
         var back = CreateButton("BackButton", panel.transform, "BACK", BackPosition, BackSize);
-        UnityEventTools.AddPersistentListener(back.onClick, controller.ShowRoleSelect);
+        UnityEventTools.AddPersistentListener(back.onClick, briefing.OnBackPressed);
+        // Mirrors BACK on the right: jumps to the last slide (READY) from any slide.
+        var skip = CreateButton("SkipButton", panel.transform, "SKIP", new Vector2(-BackPosition.x, ActionY), BackSize);
+        UnityEventTools.AddPersistentListener(skip.onClick, briefing.OnSkipPressed);
 
         var so = new SerializedObject(briefing);
         so.FindProperty("menuController").objectReferenceValue = controller;
+        so.FindProperty("slideTitleText").objectReferenceValue = title;
+        so.FindProperty("stepText").objectReferenceValue = step;
         so.FindProperty("briefingText").objectReferenceValue = body;
+        so.FindProperty("nextButton").objectReferenceValue = next.gameObject;
+        so.FindProperty("readyButton").objectReferenceValue = ready.gameObject;
+        so.FindProperty("skipButton").objectReferenceValue = skip.gameObject;
+        so.FindProperty("videoFrame").objectReferenceValue = video;
+        so.FindProperty("videoImage").objectReferenceValue = videoImage;
+        so.FindProperty("videoPlayer").objectReferenceValue = videoPlayer;
+        so.FindProperty("videoPlaceholder").objectReferenceValue = placeholder;
+        so.FindProperty("textCard").objectReferenceValue = card.rectTransform;
+        so.FindProperty("cardPositionWithVideo").vector2Value = BriefCardPositionWithVideo;
+        so.FindProperty("cardSizeWithVideo").vector2Value = BriefCardSizeWithVideo;
+        so.FindProperty("cardPositionNoVideo").vector2Value = BriefCardPositionNoVideo;
+        so.FindProperty("cardSizeNoVideo").vector2Value = BriefCardSizeNoVideo;
+
+        // Plug in any slide videos already in the project (e.g. Tutorial_Hiding.mp4).
+        var slides = so.FindProperty("slides");
+        for (int i = 0; i < slides.arraySize; i++)
+        {
+            var slide = slides.GetArrayElementAtIndex(i);
+            string file = slide.FindPropertyRelative("videoFile").stringValue;
+            if (string.IsNullOrEmpty(file)) continue;
+            var clip = FindVideoClip(file);
+            if (clip != null) slide.FindPropertyRelative("video").objectReferenceValue = clip;
+        }
         so.ApplyModifiedPropertiesWithoutUndo();
         return panel;
+    }
+
+    // A card-coloured 7:5 frame left of the text card. Inside: the video, and a "coming soon"
+    // placeholder shown while a slide has no clip yet. PrisonerBriefing shows it only on video slides.
+    static GameObject BuildBriefVideoFrame(Transform panel, Transform card,
+        out RawImage videoImage, out UnityEngine.Video.VideoPlayer player, out GameObject placeholder)
+    {
+        var frame = CreateImage("SlideVideoFrame", panel, BriefVideoPosition, BriefVideoSize);
+        frame.transform.SetSiblingIndex(card.GetSiblingIndex() + 1);
+
+        var placeholderImage = CreateImage("VideoPlaceholder", frame.transform, Vector2.zero, Vector2.zero);
+        Inset(placeholderImage.rectTransform, BriefVideoBorder);
+        var placeholderText = CreateText("VideoPlaceholderText", placeholderImage.transform, "VIDEO\nCOMING SOON", 22);
+        Stretch(placeholderText.rectTransform);
+        placeholder = placeholderImage.gameObject;
+
+        var videoRect = CreateUiObject("Video", frame.transform);
+        Inset(videoRect, BriefVideoBorder);
+        videoImage = videoRect.gameObject.AddComponent<RawImage>();
+        videoImage.color = Color.white;
+        videoImage.raycastTarget = false;
+        player = videoRect.gameObject.AddComponent<UnityEngine.Video.VideoPlayer>();
+        player.playOnAwake = false;
+        player.isLooping = true;
+        player.renderMode = UnityEngine.Video.VideoRenderMode.RenderTexture;
+        player.audioOutputMode = UnityEngine.Video.VideoAudioOutputMode.None;
+        player.waitForFirstFrame = true;
+        player.skipOnDrop = true;
+
+        frame.gameObject.SetActive(false); // the first slide (MISSION) has no video
+        return frame.gameObject;
+    }
+
+    // The top strip of the briefing card (the slide title and step counter sit here).
+    static void TopRow(RectTransform rt)
+    {
+        rt.anchorMin = new Vector2(0, 1);
+        rt.anchorMax = new Vector2(1, 1);
+        rt.pivot = new Vector2(0.5f, 1f);
+        rt.offsetMin = new Vector2(36, -62); // left, bottom (62 units tall)
+        rt.offsetMax = new Vector2(-28, -12); // right, top padding
+    }
+
+    static void Inset(RectTransform rt, float border)
+    {
+        rt.anchorMin = Vector2.zero;
+        rt.anchorMax = Vector2.one;
+        rt.offsetMin = new Vector2(border, border);
+        rt.offsetMax = new Vector2(-border, -border);
+    }
+
+    static UnityEngine.Video.VideoClip FindVideoClip(string fileName)
+    {
+        foreach (string guid in AssetDatabase.FindAssets(fileName + " t:VideoClip"))
+        {
+            string path = AssetDatabase.GUIDToAssetPath(guid);
+            if (Path.GetFileNameWithoutExtension(path) == fileName)
+                return AssetDatabase.LoadAssetAtPath<UnityEngine.Video.VideoClip>(path);
+        }
+        return null;
     }
 
     // A full-size, transparent panel with a heading and a short red divider.
