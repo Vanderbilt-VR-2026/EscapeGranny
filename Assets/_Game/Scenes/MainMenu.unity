@@ -17535,7 +17535,7 @@ MonoBehaviour:
   gun:
     title: YOUR GUN
     text: "\u2022  Aim, then pull the TRIGGER to shoot.\n\u2022  10 bullets for the
-      whole round. Four hits kill.\n\u2022  You can fire once every {cooldown} seconds.
+      whole round. Three hits kill.\n\u2022  You can fire once every {cooldown} seconds.
       The shot is heard across the house."
     hasVideo: 1
     video: {fileID: 32900000, guid: 593363a96fdc9414691c32bf64592ee5, type: 3}

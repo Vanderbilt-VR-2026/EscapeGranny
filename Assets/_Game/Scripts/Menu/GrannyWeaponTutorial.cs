@@ -61,7 +61,7 @@ public class GrannyWeaponTutorial : BriefingSlideshow
 
     [SerializeField] private Slide gun = new Slide("YOUR GUN",
         "•  Aim, then pull the TRIGGER to shoot.\n" +
-        "•  10 bullets for the whole round. Four hits kill.\n" +
+        "•  10 bullets for the whole round. Three hits kill.\n" +
         "•  You can fire once every {cooldown} seconds. The shot is heard across the house.",
         "Tutorial_Gun");
 
