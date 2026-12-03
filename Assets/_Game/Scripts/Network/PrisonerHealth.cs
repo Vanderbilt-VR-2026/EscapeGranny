@@ -1,13 +1,10 @@
-using System.Collections;
 using Fusion;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 /// <summary>
-/// The Prisoner's health, shared by both players. Two hits by default (like Dead by Daylight):
-/// the first leaves the Prisoner injured and slower, the second kills, which ends the round
-/// ("GRANNY WINS" on both headsets, then everyone goes back to the Lobby for the next round).
-/// Hiding (PlayerHideState) makes the Prisoner safe from hits.
+/// The Prisoner's health (4), shared by both players. To kill: 4 bullets, 2 knife hits, 2 axe hits or 1 bomb
+/// up close. Any hit leaves the Prisoner injured and slower; the last one ends the round as a win for Granny (NetworkRoleSelect shows the result and takes both players back to the Lobby).
+/// Hiding (PlayerHideState) makes the Prisoner safe from hits, and so does getting out of the front door.
 /// Weapons hit an invisible capsule this script keeps on the Prisoner's body (PlayerHitbox).
 /// The attacker's headset detects the hit and asks the Prisoner's headset (the owner) to lower the
 /// health, so a hit only counts once.
@@ -19,15 +16,13 @@ using UnityEngine.SceneManagement;
 [RequireComponent(typeof(NetworkObject), typeof(NetworkAvatarBody))]
 public class PrisonerHealth : NetworkBehaviour
 {
-    [Tooltip("Hits the Prisoner can take. The last one kills.")]
-    [SerializeField, Min(1)] private int maxHealth = 2;
+    [Tooltip("The Prisoner dies after this much damage (a bullet does 1, a knife or axe hit 2, a close bomb 4).")]
+    [SerializeField, Min(1)] private int health = 4;
     [Tooltip("Walk speed while injured, compared to normal (0.8 = 20% slower).")]
     [SerializeField, Range(0.1f, 1f)] private float injuredSpeed = 0.8f;
     [Tooltip("Size of the body that weapons can hit (m).")]
     [SerializeField] private float hitboxHeight = 1.7f;
     [SerializeField] private float hitboxRadius = 0.3f;
-    [Tooltip("Seconds the GRANNY WINS message shows before everyone goes back to the Lobby.")]
-    [SerializeField, Min(0f)] private float endRoundDelay = 5f;
     [Tooltip("Material for the blood: Universal Render Pipeline/Particles/Unlit, Surface Type Transparent, white.")]
     [SerializeField] private Material bloodMaterial;
     [Tooltip("While injured, a drop of blood lands on the floor every this many metres walked (a trail Granny can follow).")]
@@ -40,7 +35,7 @@ public class PrisonerHealth : NetworkBehaviour
     [Networked, OnChangedRender(nameof(OnDamageChanged))]
     public int Damage { get; private set; }
 
-    public bool IsDead => Damage >= maxHealth;
+    public bool IsDead => Damage >= health;
     public bool IsInjured => Damage > 0 && !IsDead;
 
     private NetworkAvatarBody avatar;
@@ -82,13 +77,17 @@ public class PrisonerHealth : NetworkBehaviour
     {
         if (IsDead || avatar.Role != PlayerRole.Prisoner) return;
         if (hideState != null && hideState.IsHidden) return;
+        if (avatar.FeetPosition.z > GrannyStaysInside.FrontDoorZ) return;
+        // The round is already decided (they escaped, or time ran out).
+        var round = NetworkRoleSelect.Instance;
+        if (round != null && round.IsReady && round.Result != RoundResult.None) return;
         LastHitPoint = point;
-        Damage = Mathf.Min(maxHealth, Damage + amount);
+        Damage = Mathf.Min(health, Damage + amount);
     }
 
     private void OnDamageChanged()
     {
-        Debug.Log($"[PrisonerHealth] Prisoner hit: {Damage}/{maxHealth}{(IsDead ? ", dead" : "")}");
+        Debug.Log($"[PrisonerHealth] Prisoner hit: {Damage}/{health}{(IsDead ? ", dead" : "")}");
         if (HasStateAuthority) PlayerSpeed.SetInjured(IsInjured ? injuredSpeed : 1f);
 
         if (Damage > shownDamage)
@@ -105,8 +104,9 @@ public class PrisonerHealth : NetworkBehaviour
         {
             roundEnding = true;
             avatar.FallOver();
-            FloatingMessage.Show("GRANNY WINS", Color.red);
-            StartCoroutine(EndRound());
+            // Asked for once, by the Prisoner's own headset.
+            var round = NetworkRoleSelect.Instance;
+            if (HasStateAuthority && round != null && round.IsReady) round.RequestEndRound(RoundResult.GrannyWon);
         }
     }
 
@@ -119,6 +119,15 @@ public class PrisonerHealth : NetworkBehaviour
         if (hittable)
             hitbox.transform.position = avatar.FeetPosition + Vector3.up * (hitboxHeight / 2f);
         LeaveDrips();
+        if (HasStateAuthority) ShowHealthBar();
+    }
+
+    // Only on the Prisoner's own headset, and only while the round is being played.
+    private void ShowHealthBar()
+    {
+        bool playing = avatar.Role == PlayerRole.Prisoner && RoundTimer.Instance != null && RoundTimer.Instance.Running;
+        if (playing) PrisonerHealthBar.Show(1f - (float)Damage / health);
+        else PrisonerHealthBar.Hide();
     }
 
     // Injured: drops of blood on the floor as the Prisoner walks, on both headsets (each sees them move).
@@ -139,14 +148,5 @@ public class PrisonerHealth : NetworkBehaviour
         walkedSinceDrip = 0f;
         Vector3 side = new Vector3(Random.Range(-0.15f, 0.15f), 0.5f, Random.Range(-0.15f, 0.15f));
         BloodEffect.Drip(feet + side, bloodMaterial);
-    }
-
-    private IEnumerator EndRound()
-    {
-        yield return new WaitForSeconds(endRoundDelay);
-        // Only one player may change the scene for both; the master client does it, like the lobby does.
-        var lobby = FusionPlayerSpawnerAndLobbyController.Instance;
-        if (Runner != null && Runner.IsSharedModeMasterClient && lobby != null)
-            Runner.LoadScene(SceneRef.FromIndex(lobby.LobbySceneBuildIndex), LoadSceneMode.Single);
     }
 }

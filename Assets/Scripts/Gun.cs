@@ -6,8 +6,8 @@ using UnityEngine.XR.Interaction.Toolkit.Interactables;
 /// Put on Pistol_Root. Trigger press (Activate) fires a bullet from the Muzzle
 /// and plays a muzzle flash and a gunshot sound (heard by both players when NetworkGun is on it).
 /// Leave Shot Sound empty to use the placeholder from Tools > Escape Granny > Generate Weapon Sounds.
-/// Balance: long range, but only Ammo bullets per round and a slow Fire Cooldown, and the shot is
-/// heard across the house. Each bullet takes Damage hits off the Prisoner.
+/// Balance: long range, but only Bullets shots per round and a long Attack Cooldown, and the shot is
+/// heard across the house. Each bullet takes Damage off the Prisoner's health (4).
 /// </summary>
 [RequireComponent(typeof(XRGrabInteractable))]
 public class Gun : MonoBehaviour
@@ -16,12 +16,13 @@ public class Gun : MonoBehaviour
     [SerializeField] GameObject bulletPrefab;
     [SerializeField] GameObject muzzleFlashPrefab;
     [SerializeField] float bulletSpeed = 25f;
-    [SerializeField] float fireCooldown = 0.2f;
+    [Tooltip("Seconds between shots. 10 on every weapon, so the Prisoner has time to open the front door (about 10 s).")]
+    [SerializeField, Min(0f)] float attackCooldown = 10f;
 
     [Header("Balance")]
     [Tooltip("Bullets for the whole round.")]
-    [SerializeField, Min(0)] int ammo = 3;
-    [Tooltip("Hits each bullet takes off the Prisoner (the Prisoner has 2).")]
+    [SerializeField, Min(0)] int bullets = 10;
+    [Tooltip("Damage of each bullet (the Prisoner has 4 health, so 4 bullets kill).")]
     [SerializeField, Min(1)] int damage = 1;
     [Tooltip("Played when the trigger is pressed with no bullets left.")]
     [SerializeField] AudioClip emptySound;
@@ -55,15 +56,15 @@ public class Gun : MonoBehaviour
 
     void OnActivated(ActivateEventArgs args)
     {
-        if (Time.time - lastFire < fireCooldown) return;
+        if (Time.time - lastFire < attackCooldown) return;
         lastFire = Time.time;
 
-        if (ammo <= 0)
+        if (bullets <= 0)
         {
             if (emptySound != null) AudioSource.PlayClipAtPoint(emptySound, transform.position);
             return;
         }
-        ammo--;
+        bullets--;
 
         // Online: tell both players, so the other side sees the shot too.
         if (networkGun && networkGun.IsReady) networkGun.RequestFire();

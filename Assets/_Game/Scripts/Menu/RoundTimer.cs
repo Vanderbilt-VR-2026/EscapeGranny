@@ -3,8 +3,8 @@
 // The round countdown (5:00 by default) shown at the top centre of the player's view, for both
 // Granny and the Prisoner. It's a small panel attached to the headset camera, drawn on top of
 // everything so walls never hide it. With one minute left it turns red, and in the last 30 seconds it
-// also pulses. At 0:00 it fires RoundTimer.TimeUp, disappears, and RoundEndScreen shows the
-// player's result (Lose, for Granny and the Prisoner alike).
+// also pulses. At 0:00 it fires RoundTimer.TimeUp, disappears, and the round ends with nobody winning
+// (online for both players, through NetworkRoleSelect).
 //
 // Setup: nothing to put in a scene. OfflineGameLauncher calls RoundTimer.StartRound() when the house
 // loads. EscapeExit calls RoundTimer.Instance.Hide() when the prisoner escapes. Other scripts can use
@@ -94,8 +94,10 @@ public class RoundTimer : MonoBehaviour
             Debug.Log("[RoundTimer] Time's up.");
             TimeUp?.Invoke();
 
-            // Show this player's result (Lose for both roles) and take the timer away.
-            RoundEndScreen.ShowTimeUp();
+            // Online the round ends for both players together; offline just show the result here.
+            var online = NetworkRoleSelect.Instance;
+            if (online != null && online.IsReady) online.RequestEndRound(RoundResult.TimeUp);
+            else RoundEndScreen.ShowTimeUp();
             gameObject.SetActive(false);
             return;
         }
