@@ -932,6 +932,7 @@ MonoBehaviour:
   hitboxRadius: 0.3
   endRoundDelay: 5
   bloodMaterial: {fileID: 2100000, guid: 0dd36e1e8a325d941bdf3d1a98686b5b, type: 2}
+  dripEveryMetres: 1.2
   _LastHitPoint: {x: 0, y: 0, z: 0}
   _Damage: 0
 --- !u!114 &5093709567608262171
@@ -1247,22 +1248,51 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 9100000, guid: 204871a8488c34f5baeda5926c797905, type: 2}
     - target: {fileID: 5866666021909216657, guid: 4c28a1228bb66485a9493b5eb0b24ff4, type: 3}
+      propertyPath: m_CullingMode
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5866666021909216657, guid: 4c28a1228bb66485a9493b5eb0b24ff4, type: 3}
       propertyPath: m_ApplyRootMotion
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 4c28a1228bb66485a9493b5eb0b24ff4, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1321807937989861426}
   m_SourcePrefab: {fileID: 100100000, guid: 4c28a1228bb66485a9493b5eb0b24ff4, type: 3}
 --- !u!1 &2567135051778916697 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 4c28a1228bb66485a9493b5eb0b24ff4, type: 3}
   m_PrefabInstance: {fileID: 3414047838025399304}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &1321807937989861426
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2567135051778916697}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 26542ee8745ed4812a24b9222535d979, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AvatarLocomotion
+  animator: {fileID: 9082555119193620889}
+  head: {fileID: 7753223472236289001}
+  speedParameter: Speed
+  smoothing: 5
+  maxSpeed: 6
 --- !u!4 &2948620903745641443 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 4c28a1228bb66485a9493b5eb0b24ff4, type: 3}
+  m_PrefabInstance: {fileID: 3414047838025399304}
+  m_PrefabAsset: {fileID: 0}
+--- !u!95 &9082555119193620889 stripped
+Animator:
+  m_CorrespondingSourceObject: {fileID: 5866666021909216657, guid: 4c28a1228bb66485a9493b5eb0b24ff4, type: 3}
   m_PrefabInstance: {fileID: 3414047838025399304}
   m_PrefabAsset: {fileID: 0}
 --- !u!1001 &4602024950489226320
@@ -1526,10 +1556,26 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: -6652725513331149018, guid: 14560cd53a51c483a95ddac27df671b2, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 4925dfae033a84ca58fdc4c2aee847bc, type: 2}
+    - target: {fileID: -4982485458470054150, guid: 14560cd53a51c483a95ddac27df671b2, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 4925dfae033a84ca58fdc4c2aee847bc, type: 2}
+    - target: {fileID: -1877378738462890874, guid: 14560cd53a51c483a95ddac27df671b2, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 4925dfae033a84ca58fdc4c2aee847bc, type: 2}
     - target: {fileID: 919132149155446097, guid: 14560cd53a51c483a95ddac27df671b2, type: 3}
       propertyPath: m_Name
       value: Granny Body
       objectReference: {fileID: 0}
+    - target: {fileID: 3253409454975574844, guid: 14560cd53a51c483a95ddac27df671b2, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 4925dfae033a84ca58fdc4c2aee847bc, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []

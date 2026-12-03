@@ -44,8 +44,16 @@ public class Footsteps : MonoBehaviour
     [Tooltip("Random pitch change per step (0.1 = up to 10% higher or lower).")]
     [SerializeField, Range(0f, 0.5f)] private float pitchVariation = 0.1f;
 
-    [Tooltip("Random change in step length (0.15 = each stride up to 15% shorter or longer), so the rhythm isn't machine-even.")]
+    [Tooltip("Random change in step length, so the rhythm isn't machine-even. A third of it is used (0.15 = each stride up to 5% shorter or longer).")]
     [SerializeField, Range(0f, 0.4f)] private float strideVariation = 0.15f;
+
+    [Tooltip("Shortest time between two steps (seconds). Joystick movement is fast, so without this the steps " +
+             "come 3-4 a second and sound like galloping. 0.55 = under 2 steps a second, a steady walk.")]
+    [SerializeField, Min(0.1f)] private float minStepInterval = 0.55f;
+
+    [Tooltip("Random change in that shortest time (0.05 = up to 5% longer or shorter). Keep it small: big " +
+             "differences between neighbouring steps make a long-short 'gallop'.")]
+    [SerializeField, Range(0f, 0.2f)] private float intervalVariation = 0.05f;
 
     [Tooltip("Random change in loudness per step (0.15 = up to 15% louder or quieter).")]
     [SerializeField, Range(0f, 0.5f)] private float volumeVariation = 0.15f;
@@ -72,6 +80,8 @@ public class Footsteps : MonoBehaviour
     private Vector3 lastPosition;
     private float distanceSinceStep;
     private float nextStride;
+    private float lastStepTime = -999f;
+    private float nextInterval;
     private readonly System.Collections.Generic.List<int> recent = new System.Collections.Generic.List<int>(); // clips played lately, oldest first
     private bool leftFoot;
     private Vector3 lastDirection = Vector3.forward; // which way the player was last walking
@@ -136,9 +146,19 @@ public class Footsteps : MonoBehaviour
         distanceSinceStep += distance;
         if (distanceSinceStep >= nextStride)
         {
-            distanceSinceStep -= nextStride;
-            // Real steps are never exactly the same length, so the rhythm isn't perfectly even.
-            nextStride = strideLength * (1f + Random.Range(-strideVariation, strideVariation));
+            // Too soon after the last step: hold this one back, so fast joystick movement still
+            // sounds like an even walk instead of a gallop.
+            if (Time.time - lastStepTime < nextInterval) return;
+            lastStepTime = Time.time;
+            nextInterval = minStepInterval * (1f + Random.Range(-intervalVariation, intervalVariation));
+
+            // Start the next stride from zero (not from the leftover), so a held-back step doesn't
+            // make the following one come early.
+            distanceSinceStep = 0f;
+            // Real steps are never exactly the same length. Only a third of the old variation, so
+            // neighbouring steps don't alternate long-short.
+            float variation = strideVariation / 3f;
+            nextStride = strideLength * (1f + Random.Range(-variation, variation));
             PlayStep(speed);
         }
     }
