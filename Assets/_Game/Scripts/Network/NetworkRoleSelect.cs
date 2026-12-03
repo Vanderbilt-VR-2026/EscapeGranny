@@ -34,6 +34,9 @@ public class NetworkRoleSelect : NetworkBehaviour
     [Networked, OnChangedRender(nameof(RaiseChanged))] public WeaponType GrannyWeapon { get; private set; }
     [Networked, OnChangedRender(nameof(RaiseChanged))] public NetworkBool GrannyReady { get; private set; }
     [Networked, OnChangedRender(nameof(RaiseChanged))] public NetworkBool PrisonerReady { get; private set; }
+    // The floor each starts on this round (-1 basement, 0 ground, 1 upper); never the same floor.
+    [Networked] public int GrannyFloor { get; private set; }
+    [Networked] public int PrisonerFloor { get; private set; }
 
     // True once Fusion has connected this object, so its values and RPCs can be used.
     public bool IsReady => Object && Object.IsValid;
@@ -151,7 +154,13 @@ public class NetworkRoleSelect : NetworkBehaviour
         int scene = SceneManager.GetActiveScene().buildIndex;
 
         if (scene == lobby.GameSceneBuildIndex && GrannyReady && PrisonerReady)
+        {
+            // Each round starts the two players on two different floors, picked at random.
+            SpawnFinder.PickTwoFloors(out int grannyFloor, out int prisonerFloor);
+            GrannyFloor = grannyFloor;
+            PrisonerFloor = prisonerFloor;
             LoadScene(houseSceneBuildIndex);
+        }
         else if (scene == houseSceneBuildIndex && Runner.ActivePlayers.Count() < 2)
             LoadScene(lobby.LobbySceneBuildIndex);
     }
@@ -192,14 +201,12 @@ public class NetworkRoleSelect : NetworkBehaviour
 
         var role = RoleOf(Runner.LocalPlayer);
         var rig = GameObject.Find("XR Origin (XR Rig)");
-        var spawns = OfflineGameLauncher.FindSpawns(role == PlayerRole.Granny ? "Granny Spawns" : "Prisoner Spawns");
-        if (rig != null && spawns.Count > 0 && role != PlayerRole.None)
+        if (rig != null && role != PlayerRole.None && FindStart(role, out Vector3 spot, out float yaw, out string where))
         {
-            var spawn = spawns[UnityEngine.Random.Range(0, spawns.Count)];
-            OfflineGameLauncher.MoveRig(rig, spawn.position, spawn.rotation);
+            OfflineGameLauncher.MoveRig(rig, spot, Quaternion.Euler(0f, yaw, 0f));
 
             // The player may stand away from the centre of their play area, so put the HEAD on the spot
-            // once the headset is tracking (same as the offline launcher).
+            // once the headset is tracking (same as the offline launcher). The rig stays on the floor.
             var cam = rig.GetComponentInChildren<Camera>();
             if (cam != null)
             {
@@ -211,9 +218,9 @@ public class NetworkRoleSelect : NetworkBehaviour
                     trackedFrames = HeadsetMenuPlacer.IsHeadsetTracked() ? trackedFrames + 1 : 0;
                     waited += Time.unscaledDeltaTime;
                 }
-                OfflineGameLauncher.PutHeadOn(rig, cam.transform, spawn.position, spawn.eulerAngles.y);
+                OfflineGameLauncher.PutHeadOn(rig, cam.transform, spot, yaw);
             }
-            Debug.Log($"[NetworkRoleSelect] {role} placed at {spawn.name}");
+            Debug.Log($"[NetworkRoleSelect] {role} placed at {where}");
         }
 
         RoundTimer.StartRound(RoundTimer.DefaultRoundSeconds);
@@ -240,7 +247,47 @@ public class NetworkRoleSelect : NetworkBehaviour
             }
             Debug.Log($"[NetworkRoleSelect] Granny owns the {GrannyWeapon}: {weaponObject.HasStateAuthority}");
         }
-        yield return null;
-        GrannyWeaponHolder.Equip(GrannyWeapon);
+
+        // Put it in her hand, then keep checking for a few seconds that she's really holding it. If anything
+        // took it away (the network snapping it back, the hand not ready yet), take ownership and try again.
+        // "Holding" = the weapon is at her right controller. (The grab's own "selected" flag can still read
+        // false while the hand holds it, which made this retry for nothing.)
+        var rightController = GameObject.Find("XR Origin (XR Rig)/Camera Offset/Right Controller");
+        for (int attempt = 1; attempt <= 6; attempt++)
+        {
+            yield return null;
+            bool equipped = GrannyWeaponHolder.Equip(GrannyWeapon);
+            yield return new WaitForSeconds(0.5f);
+            bool holding = weapon != null && rightController != null &&
+                           Vector3.Distance(weapon.transform.position, rightController.transform.position) < 0.5f;
+            Debug.Log($"[NetworkRoleSelect] Weapon attempt {attempt}: equip {equipped}, holding {holding}");
+            if (holding) yield break;
+            if (weaponObject != null && weaponObject.IsValid && !weaponObject.HasStateAuthority) weaponObject.RequestStateAuthority();
+        }
+    }
+
+    // Where this player starts: a random safe spot on their own floor (Granny and the Prisoner never
+    // share a floor), or one of the role's spawn markers if no safe spot is found.
+    private bool FindStart(PlayerRole role, out Vector3 spot, out float yaw, out string where)
+    {
+        int floor = role == PlayerRole.Granny ? GrannyFloor : PrisonerFloor;
+        if (SpawnFinder.TryFind(floor, out spot, out yaw))
+        {
+            where = $"a random spot on floor {floor} {spot}";
+            return true;
+        }
+
+        var markers = OfflineGameLauncher.FindSpawns(role == PlayerRole.Granny ? "Granny Spawns" : "Prisoner Spawns");
+        if (markers.Count == 0)
+        {
+            yaw = 0f;
+            where = null;
+            return false;
+        }
+        var marker = markers[UnityEngine.Random.Range(0, markers.Count)];
+        spot = marker.position;
+        yaw = marker.eulerAngles.y;
+        where = $"{marker.name} (no safe random spot found on floor {floor})";
+        return true;
     }
 }
