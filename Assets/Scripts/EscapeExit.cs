@@ -18,6 +18,9 @@ public class EscapeExit : MonoBehaviour
 
     bool shown;
 
+    /// <summary>Fired once when the prisoner escapes (e.g. HouseAmbience fades out).</summary>
+    public static event System.Action Escaped;
+
     void Reset() => GetComponent<Collider>().isTrigger = true;
 
     void Start()
@@ -38,6 +41,7 @@ public class EscapeExit : MonoBehaviour
     public void Show()
     {
         shown = true;
+        Escaped?.Invoke();
         // The round is over: take the countdown off the player's view.
         if (RoundTimer.Instance != null) RoundTimer.Instance.Hide();
         if (successSound != null) successSound.Play();
