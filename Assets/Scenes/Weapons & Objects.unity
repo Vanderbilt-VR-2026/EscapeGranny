@@ -479,6 +479,19 @@ MonoBehaviour:
   tip: {fileID: 520882032}
   visual: {fileID: 0}
   keyId: 
+--- !u!114 &938734930
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 938734924}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 29fef5e2f5b955049881a1e3fa2a3f00, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RoleRestriction
+  allowedRole: 2
 --- !u!1 &1231257714
 GameObject:
   m_ObjectHideFlags: 0
@@ -591,6 +604,7 @@ GameObject:
   - component: {fileID: 1291779889}
   - component: {fileID: 1291779888}
   - component: {fileID: 1291779892}
+  - component: {fileID: 1291779893}
   m_Layer: 0
   m_Name: Axe_Root
   m_TagString: Untagged
@@ -821,7 +835,28 @@ MonoBehaviour:
   chopSpeed: 2
   chopLength: 0.04
   maxStrokes: 60
+  surfaceHitSound: {fileID: 0}
+  playerHitSound: {fileID: 0}
+  minHitSpeed: 0.8
+  fullVolumeHitSpeed: 4
+  hitVolume: 0.9
+  hitSoundCooldown: 0.15
+  hitPitch: 1
+  hitHearingDistance: 15
   debugContacts: 0
+--- !u!114 &1291779893
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1291779886}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 29fef5e2f5b955049881a1e3fa2a3f00, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RoleRestriction
+  allowedRole: 1
 --- !u!1 &1387432347
 GameObject:
   m_ObjectHideFlags: 0
@@ -1379,6 +1414,7 @@ GameObject:
   - component: {fileID: 1695391258}
   - component: {fileID: 1695391257}
   - component: {fileID: 1695391261}
+  - component: {fileID: 1695391262}
   m_Layer: 0
   m_Name: Knife_Root
   m_TagString: Untagged
@@ -1609,7 +1645,28 @@ MonoBehaviour:
   chopSpeed: 2
   chopLength: 0.04
   maxStrokes: 60
+  surfaceHitSound: {fileID: 0}
+  playerHitSound: {fileID: 0}
+  minHitSpeed: 0.8
+  fullVolumeHitSpeed: 4
+  hitVolume: 0.9
+  hitSoundCooldown: 0.15
+  hitPitch: 1
+  hitHearingDistance: 15
   debugContacts: 0
+--- !u!114 &1695391262
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1695391256}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 29fef5e2f5b955049881a1e3fa2a3f00, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RoleRestriction
+  allowedRole: 1
 --- !u!1 &1979885796 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 1767192433, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
@@ -1672,6 +1729,7 @@ GameObject:
   - component: {fileID: 1991452006}
   - component: {fileID: 1991452005}
   - component: {fileID: 1991452009}
+  - component: {fileID: 1991452010}
   m_Layer: 0
   m_Name: Pistol_Root
   m_TagString: Untagged
@@ -1891,6 +1949,26 @@ MonoBehaviour:
   muzzleFlashPrefab: {fileID: 7117361193305293158, guid: 70c6bb87d32e64b839d5c728c776cbb0, type: 3}
   bulletSpeed: 25
   fireCooldown: 0.2
+  ammo: 3
+  damage: 1
+  emptySound: {fileID: 0}
+  shotSound: {fileID: 0}
+  shotVolume: 1
+  shotHearingDistance: 40
+  shotPitchVariation: 0.05
+--- !u!114 &1991452010
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1991452004}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 29fef5e2f5b955049881a1e3fa2a3f00, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RoleRestriction
+  allowedRole: 1
 --- !u!1001 &1871550620042128567
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -1954,6 +2032,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 5462119582943190700, guid: 9b7e01c279c3d4b51afe70207aa87095, type: 3}
       insertIndex: -1
       addedObject: {fileID: 938734929}
+    - targetCorrespondingSourceObject: {fileID: 5462119582943190700, guid: 9b7e01c279c3d4b51afe70207aa87095, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 938734930}
   m_SourcePrefab: {fileID: 100100000, guid: 9b7e01c279c3d4b51afe70207aa87095, type: 3}
 --- !u!1001 &4799869710601075965
 PrefabInstance:
@@ -2038,8 +2119,29 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 2181528973695588609, guid: 2e8135bb5134a4bf9894cd0b24057195, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 4799869710601075967}
   m_SourcePrefab: {fileID: 100100000, guid: 2e8135bb5134a4bf9894cd0b24057195, type: 3}
+--- !u!1 &4799869710601075966 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 2181528973695588609, guid: 2e8135bb5134a4bf9894cd0b24057195, type: 3}
+  m_PrefabInstance: {fileID: 4799869710601075965}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &4799869710601075967
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4799869710601075966}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 29fef5e2f5b955049881a1e3fa2a3f00, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RoleRestriction
+  allowedRole: 2
 --- !u!1001 &5781256871319840243
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -2095,8 +2197,29 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 2515307157195214562, guid: 300d8476ae2d849ac80bd638a751d6df, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5781256871319840245}
   m_SourcePrefab: {fileID: 100100000, guid: 300d8476ae2d849ac80bd638a751d6df, type: 3}
+--- !u!1 &5781256871319840244 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 2515307157195214562, guid: 300d8476ae2d849ac80bd638a751d6df, type: 3}
+  m_PrefabInstance: {fileID: 5781256871319840243}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &5781256871319840245
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5781256871319840244}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 29fef5e2f5b955049881a1e3fa2a3f00, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RoleRestriction
+  allowedRole: 1
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
