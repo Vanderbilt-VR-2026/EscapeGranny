@@ -56,6 +56,8 @@ public class NetworkAvatarBody : NetworkBehaviour
     private GameObject activeBody;
     private bool fallen; // dead: the body lies where it fell instead of following the head
     private float pivotAboveFeet; // the model's pivot can be at its feet or its middle
+    private Vector3 bodyCentre;    // where the middle of the model is from its pivot (Granny's is off to the side)
+    private float bodyYaw;         // extra turn for a model that faces backwards in its file (Granny's does)
     private readonly RaycastHit[] floorHits = new RaycastHit[8];
     // Renderers kept switched off: the dummy shapes everywhere, plus our own body on our own headset.
     // Re-checked every frame because PlayerHideState switches all renderers back on (see LateUpdate).
@@ -65,6 +67,7 @@ public class NetworkAvatarBody : NetworkBehaviour
     private bool blueHandsHidden;
     private GameObject copiedLeftHand, copiedRightHand; // the role's hand models, on the other player's avatar
     private PlayerHideState hideState;
+    private PrisonerArms arms; // null unless this body's arms follow the controllers
 
     public override void Spawned()
     {
@@ -108,6 +111,15 @@ public class NetworkAvatarBody : NetworkBehaviour
 
         ScaleToHeight(activeBody, Role == PlayerRole.Granny ? grannyHeight : prisonerHeight);
         pivotAboveFeet = MeasurePivotAboveFeet(activeBody);
+        bodyYaw = 0f;
+        bodyCentre = Vector3.zero;
+        if (Role == PlayerRole.Granny)
+        {
+            bodyYaw = 180f;
+            var model = activeBody.transform;
+            bodyCentre = Quaternion.Inverse(model.rotation) * (MeasureBounds(activeBody).center - model.position);
+            bodyCentre.y = 0f;
+        }
 
         // Imported character meshes can carry wrong bounds, so Unity thinks they're off-screen and
         // skips drawing them. Always draw the body (it's only one model per player).
@@ -137,6 +149,19 @@ public class NetworkAvatarBody : NetworkBehaviour
         blueHandsHidden = false; // keepHidden was just cleared
         if (HasStateAuthority || copiedLeftHand != null) HideBlueHands();
 
+        // The Prisoner's own arms follow the controllers.
+        if (Role == PlayerRole.Prisoner && arms == null)
+        {
+            var newArms = gameObject.AddComponent<PrisonerArms>();
+            if (newArms.SetUp(networkPlayer, activeBody, HasStateAuthority)) arms = newArms;
+            else Destroy(newArms);
+        }
+        if (arms != null) HideBlueHands();
+
+        // Granny's arms point at her controllers. Only the other player can see her body.
+        if (Role == PlayerRole.Granny && !HasStateAuthority && GetComponent<GrannyArms>() == null)
+            gameObject.AddComponent<GrannyArms>().SetUp(networkPlayer, activeBody);
+
         Debug.Log($"[NetworkAvatarBody] Player {Object.StateAuthority} is {Role}, model {MeasureBounds(activeBody).size.y:0.00} m tall");
     }
 
@@ -148,8 +173,8 @@ public class NetworkAvatarBody : NetworkBehaviour
 
         var body = activeBody.transform;
         FeetPosition = new Vector3(head.position.x, FloorBelowHead(), head.position.z);
-        body.position = FeetPosition + Vector3.up * pivotAboveFeet;
-        body.rotation = Quaternion.Euler(0f, head.eulerAngles.y, 0f);
+        body.rotation = Quaternion.Euler(0f, head.eulerAngles.y + bodyYaw, 0f);
+        body.position = FeetPosition + Vector3.up * pivotAboveFeet - body.rotation * bodyCentre;
         AnimateWalk(body);
     }
 
@@ -177,6 +202,7 @@ public class NetworkAvatarBody : NetworkBehaviour
     {
         if (fallen || activeBody == null) return;
         fallen = true;
+        if (arms != null) arms.Stop();
 
         var animator = activeBody.GetComponentInChildren<Animator>();
         if (animator != null && animator.runtimeAnimatorController != null && animator.HasState(0, Animator.StringToHash(DeathState)))
@@ -209,7 +235,7 @@ public class NetworkAvatarBody : NetworkBehaviour
     // so hiding a Prisoner from the other player still works.
     private void LateUpdate()
     {
-        if (Object != null && Object.IsValid && !HasStateAuthority && copiedLeftHand == null) CopyRoleHands();
+        if (Object != null && Object.IsValid && !HasStateAuthority && copiedLeftHand == null && arms == null) CopyRoleHands();
         foreach (var r in keepHidden) if (r != null && r.enabled) r.enabled = false;
 
         // The copied hands aren't in PlayerHideState's list, so hide them with the rest of the body.

@@ -2,7 +2,7 @@ using Fusion;
 using UnityEngine;
 
 /// <summary>
-/// The Prisoner's health (4), shared by both players. To kill: 4 bullets, 2 knife hits, 2 axe hits or 1 bomb
+/// The Prisoner's health (6), shared by both players. To kill: 3 bullets, 2 knife hits, 2 axe hits or 1 bomb
 /// up close. Any hit leaves the Prisoner injured and slower; the last one ends the round as a win for Granny (NetworkRoleSelect shows the result and takes both players back to the Lobby).
 /// Hiding (PlayerHideState) makes the Prisoner safe from hits, and so does getting out of the front door.
 /// Weapons hit an invisible capsule this script keeps on the Prisoner's body (PlayerHitbox).
@@ -16,8 +16,8 @@ using UnityEngine;
 [RequireComponent(typeof(NetworkObject), typeof(NetworkAvatarBody))]
 public class PrisonerHealth : NetworkBehaviour
 {
-    [Tooltip("The Prisoner dies after this much damage (a bullet does 1, a knife or axe hit 2, a close bomb 4).")]
-    [SerializeField, Min(1)] private int health = 4;
+    [Tooltip("The Prisoner dies after this much damage (a bullet does 2, a knife or axe hit 3, a close bomb 6).")]
+    [SerializeField, Min(1)] private int health = 6;
     [Tooltip("Walk speed while injured, compared to normal (0.8 = 20% slower).")]
     [SerializeField, Range(0.1f, 1f)] private float injuredSpeed = 0.8f;
     [Tooltip("Size of the body that weapons can hit (m).")]

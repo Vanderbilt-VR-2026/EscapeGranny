@@ -7,7 +7,7 @@ using UnityEngine.XR.Interaction.Toolkit.Interactables;
 /// and plays a muzzle flash and a gunshot sound (heard by both players when NetworkGun is on it).
 /// Leave Shot Sound empty to use the placeholder from Tools > Escape Granny > Generate Weapon Sounds.
 /// Balance: long range, but only Bullets shots per round and a long Attack Cooldown, and the shot is
-/// heard across the house. Each bullet takes Damage off the Prisoner's health (4).
+/// heard across the house. Each bullet takes Bullet Damage off the Prisoner's health (6).
 /// </summary>
 [RequireComponent(typeof(XRGrabInteractable))]
 public class Gun : MonoBehaviour
@@ -22,8 +22,8 @@ public class Gun : MonoBehaviour
     [Header("Balance")]
     [Tooltip("Bullets for the whole round.")]
     [SerializeField, Min(0)] int bullets = 10;
-    [Tooltip("Damage of each bullet (the Prisoner has 4 health, so 4 bullets kill).")]
-    [SerializeField, Min(1)] int damage = 1;
+    [Tooltip("Damage of each bullet (the Prisoner has 6 health, so 3 bullets kill).")]
+    [SerializeField, Min(1)] int bulletDamage = 2;
     [Tooltip("Played when the trigger is pressed with no bullets left.")]
     [SerializeField] AudioClip emptySound;
 
@@ -99,7 +99,7 @@ public class Gun : MonoBehaviour
             rb.linearVelocity = muzzle.forward * bulletSpeed;
 
         if (bullet.TryGetComponent<Bullet>(out var shot))
-            shot.Damage = dealsDamage ? damage : 0;
+            shot.Damage = dealsDamage ? bulletDamage : 0;
 
         if (muzzleFlashPrefab != null)
         {

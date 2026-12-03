@@ -11,8 +11,8 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 /// bomb appears at the hand that threw it.
 /// For multiplayer, also add NetworkBomb + XRGrabNetworkInteractable: then the same bomb is reset
 /// into the hand instead of a new local copy, so the other player sees it too.
-/// Damage: the Prisoner within Kill Radius takes Kill Damage (4 = dead), further out but within
-/// Radius takes Edge Damage (2 = half their health). Attack Cooldown is the wait for the next bomb.
+/// Damage: the Prisoner within Kill Radius takes Kill Damage (6 = dead), further out but within
+/// Radius takes Edge Damage (3 = half their health). Attack Cooldown is the wait for the next bomb.
 /// Sounds: pin click, throw whoosh and explosion, heard by both players. Leave the clips empty to use
 /// the placeholders from Tools > Escape Granny > Generate Weapon Sounds.
 /// </summary>
@@ -34,8 +34,8 @@ public class Bomb : MonoBehaviour
     [SerializeField] float upwardsModifier = 0.5f;
     [Tooltip("The Prisoner this close takes Kill Damage; further out (up to Radius) takes Edge Damage.")]
     [SerializeField] float killRadius = 1.5f;
-    [SerializeField, Min(0)] int killDamage = 4;
-    [SerializeField, Min(0)] int edgeDamage = 2;
+    [SerializeField, Min(0)] int killDamage = 6;
+    [SerializeField, Min(0)] int edgeDamage = 3;
     [SerializeField] GameObject explosionPrefab;
 
     [Header("Sounds (empty = use Resources/WeaponSounds/BombPin, BombThrow, BombExplosion)")]
