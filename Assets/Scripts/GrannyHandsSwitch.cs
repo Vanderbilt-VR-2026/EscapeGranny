@@ -54,8 +54,10 @@ public class GrannyHandsSwitch : MonoBehaviour
 
         if (leftHand != null) leftHand.SetActive(granny);
         if (rightHand != null) rightHand.SetActive(granny);
-        if (prisonerLeftHand != null) prisonerLeftHand.SetActive(prisoner);
-        if (prisonerRightHand != null) prisonerRightHand.SetActive(prisoner);
+        // The Prisoner's real arms (PrisonerArms) replace these hands when they're showing.
+        bool prisonerHands = prisoner && !PrisonerArms.ShowingOwnArms;
+        if (prisonerLeftHand != null) prisonerLeftHand.SetActive(prisonerHands);
+        if (prisonerRightHand != null) prisonerRightHand.SetActive(prisonerHands);
 
         // Controller models show only when no hands are showing.
         bool showControllers = !granny && !prisoner;

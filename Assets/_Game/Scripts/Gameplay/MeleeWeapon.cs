@@ -14,8 +14,8 @@ using UnityEngine.XR.Interaction.Toolkit.Interactables;
 [RequireComponent(typeof(XRGrabInteractable), typeof(Rigidbody))]
 public class MeleeWeapon : MonoBehaviour
 {
-    [Tooltip("Damage of each hit (the Prisoner has 4 health, so 2 hits kill).")]
-    [SerializeField, Min(1)] private int hitDamage = 2;
+    [Tooltip("Damage of each hit (the Prisoner has 6 health, so 2 hits kill).")]
+    [SerializeField, Min(1)] private int hitDamage = 3;
     [Tooltip("How fast the weapon must be moving to count as a hit (m/s). Higher = needs a bigger swing.")]
     [SerializeField, Min(0f)] private float minSwingSpeed = 1.5f;
     [Tooltip("Seconds after a hit before this weapon can hit again. A miss does not start it.")]
