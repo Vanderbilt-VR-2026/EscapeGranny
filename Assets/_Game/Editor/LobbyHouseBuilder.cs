@@ -41,6 +41,8 @@ public static class LobbyHouseBuilder
 
         HouseBuilder.BuildHouse();
         HouseBuilder.ApplyHorrorLighting();
+        // Same invisible walls as the start menu, so players can't wander the house while they wait.
+        MenuAreaWalls.Build();
 
         foreach (var name in GreyRoomObjects)
         {
