@@ -1,12 +1,12 @@
 // GrannyTutorialPanelBuilder.cs  (goes in an Editor folder, e.g. Assets/_Game/Editor/)
 //
-// Adds Granny's weapon tutorial screen to the main menu: copies the prisoner's briefing screen (so it
-// looks identical), turns the copy into Granny's weapon tutorial, wires its READY/BACK buttons, plugs
-// it into MenuController, then adds the video area (video on the left, text on the right).
+// Adds Granny's briefing to the main menu: copies the prisoner's briefing panel (so the slides,
+// buttons, video frame and look are identical), swaps PrisonerBriefing for GrannyWeaponTutorial,
+// rewires NEXT / BACK / SKIP / READY, recolours it Granny red, fills in the slide videos, and plugs
+// it into MenuController.
 //
-// How to use: nothing. Tools > Escape Granny > Build Main Menu runs it (AddTo) after building the
-// menu, and saves the scene. It used to be two separate Tools items that had to be run by hand after
-// every rebuild; forgetting them lost the tutorial.
+// How to use: nothing. Tools > Escape Granny > Build Main Menu runs it (AddTo) after building and
+// theming the menu, and saves the scene.
 
 #if UNITY_EDITOR
 using System.Collections.Generic;
@@ -23,149 +23,90 @@ public static class GrannyTutorialPanelBuilder
 {
     const string PanelName = "GrannyTutorialPanel";
 
-    // Builds the tutorial panel and its video area in the given (menu) scene. The caller saves the
-    // scene. Returns problems to show the user, or an empty string if everything worked.
+    // BriefingSlideshow's fields, copied from the prisoner's panel to Granny's.
+    static readonly string[] SharedFields =
+    {
+        "slideTitleText", "stepText", "briefingText", "nextButton", "readyButton", "skipButton",
+        "videoFrame", "videoImage", "videoPlayer", "videoPlaceholder", "textCard",
+        "cardPositionWithVideo", "cardSizeWithVideo", "cardPositionNoVideo", "cardSizeNoVideo",
+    };
+
+    // Slides in GrannyWeaponTutorial whose video is looked up by its Video File name.
+    static readonly string[] SlideFields = { "mission", "controls", "hunt", "axe", "knife", "gun", "bomb" };
+
+    // Builds the panel in the given (menu) scene. The caller saves the scene. Returns problems to
+    // show the user, or an empty string if everything worked.
     public static string AddTo(Scene scene)
     {
         var problems = new List<string>();
-        var tutorial = BuildPanel(scene, problems);
-        if (tutorial != null) AddVideos(tutorial, problems);
-        return string.Join("\n", problems);
-    }
-
-    static GrannyWeaponTutorial BuildPanel(Scene scene, List<string> problems)
-    {
         var roots = scene.GetRootGameObjects();
         var menu = roots.SelectMany(r => r.GetComponentsInChildren<MenuController>(true)).FirstOrDefault();
         var brief = roots.SelectMany(r => r.GetComponentsInChildren<PrisonerBriefing>(true)).FirstOrDefault();
         if (menu == null || brief == null)
         {
             problems.Add("- Granny's tutorial was skipped: no MenuController or prisoner briefing panel in the scene.");
-            return null;
+            return string.Join("\n", problems);
         }
 
         var parent = brief.transform.parent;
         var existing = parent.Find(PanelName);
         if (existing != null) Object.DestroyImmediate(existing.gameObject);
 
-        // Copy the prisoner's screen so the layout and style match exactly.
+        // Copy the prisoner's screen so the layout and style match exactly. The copy's PrisonerBriefing
+        // already points at the copy's own buttons and texts.
         bool wasActive = brief.gameObject.activeSelf;
         var panel = Object.Instantiate(brief.gameObject, parent);
         panel.name = PanelName;
         panel.transform.SetSiblingIndex(brief.transform.GetSiblingIndex() + 1);
         brief.gameObject.SetActive(wasActive);
 
-        Object.DestroyImmediate(panel.GetComponent<PrisonerBriefing>());
+        var copiedBrief = panel.GetComponent<PrisonerBriefing>();
         var tutorial = panel.AddComponent<GrannyWeaponTutorial>();
+        var from = new SerializedObject(copiedBrief);
+        var to = new SerializedObject(tutorial);
+        foreach (string field in SharedFields)
+            to.CopyFromSerializedProperty(from.FindProperty(field));
+        to.FindProperty("menuController").objectReferenceValue = menu;
+        Object.DestroyImmediate(copiedBrief);
 
-        var heading = FindText(panel.transform, "Heading");
-        var body = FindText(panel.transform, "BriefCard/BriefingText");
-        if (heading != null) heading.text = "HOW TO USE THE WEAPON";
-        if (body != null) body.text = "(weapon tutorial text)";
+        // Fill in each slide's video from its Video File name (Tutorial_Controls, Tutorial_Axe, ...).
+        var missing = new List<string>();
+        foreach (string field in SlideFields)
+        {
+            var slide = to.FindProperty(field);
+            string file = slide.FindPropertyRelative("videoFile").stringValue;
+            if (string.IsNullOrEmpty(file)) continue;
+            var clip = FindClip(file);
+            slide.FindPropertyRelative("video").objectReferenceValue = clip;
+            if (clip == null) missing.Add(file);
+        }
+        to.ApplyModifiedPropertiesWithoutUndo();
+        if (missing.Count > 0)
+            problems.Add("- Videos not found yet (those slides show 'video coming soon'): " + string.Join(", ", missing));
 
-        var so = new SerializedObject(tutorial);
-        so.FindProperty("menuController").objectReferenceValue = menu;
-        so.FindProperty("headingText").objectReferenceValue = heading;
-        so.FindProperty("bodyText").objectReferenceValue = body;
-        so.ApplyModifiedPropertiesWithoutUndo();
+        foreach (var (button, action) in new (string, UnityAction)[]
+        {
+            ("NextButton", tutorial.OnNextPressed), ("ReadyButton", tutorial.OnReadyPressed),
+            ("BackButton", tutorial.OnBackPressed), ("SkipButton", tutorial.OnSkipPressed),
+        })
+        {
+            if (!Rewire(panel.transform.Find(button), action))
+                problems.Add($"- Couldn't find the tutorial's {button}; hook its OnClick to GrannyWeaponTutorial by hand.");
+        }
 
-        if (!Rewire(panel.transform.Find("ReadyButton"), tutorial.OnReadyPressed))
-            problems.Add("- Couldn't find the tutorial's ReadyButton; hook its OnClick to GrannyWeaponTutorial.OnReadyPressed by hand.");
-        if (!Rewire(panel.transform.Find("BackButton"), tutorial.OnBackPressed))
-            problems.Add("- Couldn't find the tutorial's BackButton; hook its OnClick to GrannyWeaponTutorial.OnBackPressed by hand.");
-        if (heading == null || body == null)
-            problems.Add("- Couldn't find the tutorial's Heading or BriefingText; drag them into GrannyWeaponTutorial by hand.");
+        var heading = panel.transform.Find("Heading")?.GetComponent<Text>();
+        if (heading != null) heading.text = "YOUR BRIEFING";
+
+        // The copy still has the prisoner's blue slide title and stripe. The theme colours by name
+        // (anything under "Prisoner..." is blue, the rest red), so re-applying it to the copy turns it red.
+        MenuThemeApplier.Apply(panel);
 
         var mso = new SerializedObject(menu);
         mso.FindProperty("grannyTutorialPanel").objectReferenceValue = panel;
         mso.ApplyModifiedPropertiesWithoutUndo();
 
-        panel.SetActive(false);   // MenuController shows it when Granny confirms a weapon
-        return tutorial;
-    }
-
-    // ---------- Videos ----------
-
-    // Layout with a video (canvas is 960 x 600): video on the left, text card on the right.
-    static readonly Vector2 VideoPosition = new Vector2(-208f, -45f);
-    static readonly Vector2 VideoSize = new Vector2(448f, 252f);   // 16:9
-    static readonly Vector2 CardPositionWithVideo = new Vector2(232f, -45f);
-    static readonly Vector2 CardSizeWithVideo = new Vector2(400f, 252f);
-    const float VideoBorder = 4f;
-
-    static void AddVideos(GrannyWeaponTutorial tutorial, List<string> problems)
-    {
-        var panel = tutorial.transform;
-        var card = panel.Find("BriefCard") as RectTransform;
-        if (card == null)
-        {
-            problems.Add("- Granny's tutorial videos were skipped: no BriefCard on the tutorial panel.");
-            return;
-        }
-
-        // Frame (same colour as the text card) with the video inside it.
-        var frame = new GameObject("VideoFrame", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-        var frameRect = (RectTransform)frame.transform;
-        frameRect.SetParent(panel, false);
-        frameRect.SetSiblingIndex(card.GetSiblingIndex() + 1);
-        frameRect.anchorMin = frameRect.anchorMax = new Vector2(0.5f, 0.5f);
-        frameRect.pivot = new Vector2(0.5f, 0.5f);
-        frameRect.anchoredPosition = VideoPosition;
-        frameRect.sizeDelta = VideoSize;
-        var frameImage = frame.GetComponent<Image>();
-        var cardImage = card.GetComponent<Image>();
-        frameImage.color = cardImage != null ? cardImage.color : Color.black;
-        frameImage.raycastTarget = false;
-
-        var video = new GameObject("Video", typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage), typeof(VideoPlayer));
-        var videoRect = (RectTransform)video.transform;
-        videoRect.SetParent(frameRect, false);
-        videoRect.anchorMin = Vector2.zero;
-        videoRect.anchorMax = Vector2.one;
-        videoRect.offsetMin = new Vector2(VideoBorder, VideoBorder);
-        videoRect.offsetMax = new Vector2(-VideoBorder, -VideoBorder);
-        var raw = video.GetComponent<RawImage>();
-        raw.color = Color.white;
-        raw.raycastTarget = false;
-        var player = video.GetComponent<VideoPlayer>();
-        player.playOnAwake = false;
-        player.isLooping = true;
-        player.renderMode = VideoRenderMode.RenderTexture;
-        player.audioOutputMode = VideoAudioOutputMode.None;
-        player.waitForFirstFrame = true;
-        player.skipOnDrop = true;
-
-        // Let the body text shrink to fit the narrower card.
-        var body = card.Find("BriefingText")?.GetComponent<Text>();
-        if (body != null)
-        {
-            body.resizeTextForBestFit = true;
-            body.resizeTextMinSize = 16;
-            body.resizeTextMaxSize = Mathf.Max(body.fontSize, 26);
-        }
-
-        var so = new SerializedObject(tutorial);
-        so.FindProperty("videoFrame").objectReferenceValue = frame;
-        so.FindProperty("videoImage").objectReferenceValue = raw;
-        so.FindProperty("videoPlayer").objectReferenceValue = player;
-        so.FindProperty("textCard").objectReferenceValue = card;
-        so.FindProperty("cardPositionWithVideo").vector2Value = CardPositionWithVideo;
-        so.FindProperty("cardSizeWithVideo").vector2Value = CardSizeWithVideo;
-
-        // Fill in any clips named Tutorial_Axe / _Knife / _Gun / _Bomb that are in the project.
-        var missing = new List<string>();
-        foreach (var (field, file) in new[] { ("axeVideo", "Tutorial_Axe"), ("knifeVideo", "Tutorial_Knife"),
-                                              ("gunVideo", "Tutorial_Gun"), ("bombVideo", "Tutorial_Bomb") })
-        {
-            var clip = FindClip(file);
-            if (clip != null) so.FindProperty(field).objectReferenceValue = clip;
-            else missing.Add(file);
-        }
-        so.ApplyModifiedPropertiesWithoutUndo();
-        if (missing.Count > 0)
-            problems.Add("- Tutorial videos not found (those weapons show text only): " + string.Join(", ", missing));
-
-        frame.SetActive(false);   // the tutorial shows it when the picked weapon has a video
+        panel.SetActive(false); // MenuController shows it when Granny confirms a weapon
+        return string.Join("\n", problems);
     }
 
     static VideoClip FindClip(string fileName)
@@ -175,12 +116,6 @@ public static class GrannyTutorialPanelBuilder
             .Where(p => System.IO.Path.GetFileNameWithoutExtension(p) == fileName)
             .Select(AssetDatabase.LoadAssetAtPath<VideoClip>)
             .FirstOrDefault(c => c != null);
-    }
-
-    static Text FindText(Transform root, string path)
-    {
-        var t = root.Find(path);
-        return t != null ? t.GetComponent<Text>() : null;
     }
 
     // Replaces a button's OnClick list with a single call.

@@ -42,16 +42,44 @@ public class NetworkAvatarBody : NetworkBehaviour
     [Tooltip("Seconds the body takes to fall to the floor when the Prisoner dies.")]
     [SerializeField, Min(0.1f)] private float fallSeconds = 0.8f;
 
+    // The Prisoner's animator values (Tools > Escape Granny > Set Up Prisoner Animations adds them).
+    public const string SpeedParameter = "Speed";
+    public const string WalkRateParameter = "WalkRate";
+    public const string DeathState = "Death";
+    [Tooltip("Speed (m/s) at which the walk animation's feet match the floor. Higher = slower legs.")]
+    [SerializeField, Min(0.1f)] private float walkAnimationSpeed = 1.5f;
+
+    private Animator walkAnimator; // null if this body has no walk animation (Granny has no skeleton)
+    private Vector3 lastFeet;
+    private Vector3 walkVelocity;
+
     private GameObject activeBody;
     private bool fallen; // dead: the body lies where it fell instead of following the head
     private float pivotAboveFeet; // the model's pivot can be at its feet or its middle
+    private Vector3 bodyCentre;    // where the middle of the model is from its pivot (Granny's is off to the side)
+    private float bodyYaw;         // extra turn for a model that faces backwards in its file (Granny's does)
     private readonly RaycastHit[] floorHits = new RaycastHit[8];
     // Renderers kept switched off: the dummy shapes everywhere, plus our own body on our own headset.
     // Re-checked every frame because PlayerHideState switches all renderers back on (see LateUpdate).
     private readonly System.Collections.Generic.List<Renderer> keepHidden = new System.Collections.Generic.List<Renderer>();
 
+    private FusionNetworkPlayer networkPlayer;
+    private bool blueHandsHidden;
+    private GameObject copiedLeftHand, copiedRightHand; // the role's hand models, on the other player's avatar
+    private PlayerHideState hideState;
+    private PrisonerArms arms; // null unless this body's arms follow the controllers
+
     public override void Spawned()
     {
+        // FusionNetworkPlayer keeps Ground Contact (an old floor marker) at height 0 under the head, and it
+        // has a solid collider: the player ends up standing on their own marker, so they can't walk down
+        // the basement stairs (they float out at ground level). The real bodies replace the marker, so
+        // turn its collider off and hide it.
+        var player = GetComponent<FusionNetworkPlayer>();
+        var groundContact = player != null ? player.GroundContact : null;
+        if (groundContact != null)
+            foreach (var col in groundContact.GetComponentsInChildren<Collider>(true)) col.enabled = false;
+
         if (HasStateAuthority)
         {
             Role = PickRole();
@@ -83,21 +111,56 @@ public class NetworkAvatarBody : NetworkBehaviour
 
         ScaleToHeight(activeBody, Role == PlayerRole.Granny ? grannyHeight : prisonerHeight);
         pivotAboveFeet = MeasurePivotAboveFeet(activeBody);
+        bodyYaw = 0f;
+        bodyCentre = Vector3.zero;
+        if (Role == PlayerRole.Granny)
+        {
+            bodyYaw = 180f;
+            var model = activeBody.transform;
+            bodyCentre = Quaternion.Inverse(model.rotation) * (MeasureBounds(activeBody).center - model.position);
+            bodyCentre.y = 0f;
+        }
 
         // Imported character meshes can carry wrong bounds, so Unity thinks they're off-screen and
         // skips drawing them. Always draw the body (it's only one model per player).
         foreach (var skinned in activeBody.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             skinned.updateWhenOffscreen = true;
 
+        walkAnimator = activeBody.GetComponentInChildren<Animator>();
+        if (walkAnimator != null && (walkAnimator.runtimeAnimatorController == null ||
+            !System.Array.Exists(walkAnimator.parameters, p => p.name == SpeedParameter))) walkAnimator = null;
+
         // The dummy shapes would poke out of the model, so hide them everywhere.
         keepHidden.Clear();
         foreach (var part in dummyParts)
             if (part != null) keepHidden.AddRange(part.GetComponentsInChildren<Renderer>(true));
+        var owner = GetComponent<FusionNetworkPlayer>();
+        var marker = owner != null ? owner.GroundContact : null;
+        if (marker != null) keepHidden.AddRange(marker.GetComponentsInChildren<Renderer>(true));
 
         if (HasStateAuthority) PlayerSpeed.SetRole(Role == PlayerRole.Granny ? grannySpeed : 1f);
 
         // On our own headset the model would block the camera, so only the other player sees it.
         if (HasStateAuthority) keepHidden.AddRange(activeBody.GetComponentsInChildren<Renderer>(true));
+
+        // The old blue avatar hands. Our own: always hidden (the rig shows the role's hand models).
+        // The other player's: hidden once their role's hand models are copied on (see LateUpdate).
+        networkPlayer = GetComponent<FusionNetworkPlayer>();
+        blueHandsHidden = false; // keepHidden was just cleared
+        if (HasStateAuthority || copiedLeftHand != null) HideBlueHands();
+
+        // The Prisoner's own arms follow the controllers.
+        if (Role == PlayerRole.Prisoner && arms == null)
+        {
+            var newArms = gameObject.AddComponent<PrisonerArms>();
+            if (newArms.SetUp(networkPlayer, activeBody, HasStateAuthority)) arms = newArms;
+            else Destroy(newArms);
+        }
+        if (arms != null) HideBlueHands();
+
+        // Granny's arms point at her controllers. Only the other player can see her body.
+        if (Role == PlayerRole.Granny && !HasStateAuthority && GetComponent<GrannyArms>() == null)
+            gameObject.AddComponent<GrannyArms>().SetUp(networkPlayer, activeBody);
 
         Debug.Log($"[NetworkAvatarBody] Player {Object.StateAuthority} is {Role}, model {MeasureBounds(activeBody).size.y:0.00} m tall");
     }
@@ -110,17 +173,42 @@ public class NetworkAvatarBody : NetworkBehaviour
 
         var body = activeBody.transform;
         FeetPosition = new Vector3(head.position.x, FloorBelowHead(), head.position.z);
-        body.position = FeetPosition + Vector3.up * pivotAboveFeet;
-        body.rotation = Quaternion.Euler(0f, head.eulerAngles.y, 0f);
+        body.rotation = Quaternion.Euler(0f, head.eulerAngles.y + bodyYaw, 0f);
+        body.position = FeetPosition + Vector3.up * pivotAboveFeet - body.rotation * bodyCentre;
+        AnimateWalk(body);
     }
 
-    // Death (PrisonerHealth calls this on both headsets): the body stops following the head and tips
-    // over backwards around its feet, speeding up like a real fall, then stays on the floor.
+    // Moves the legs while the player moves. Worked out from the head's synced position, so it needs no
+    // networking of its own.
+    private void AnimateWalk(Transform body)
+    {
+        Vector3 moved = FeetPosition - lastFeet;
+        lastFeet = FeetPosition;
+        moved.y = 0f;
+        if (walkAnimator == null || Time.deltaTime <= 0f || moved.magnitude > 1f) return; // over 1 m = a teleport
+
+        // Smoothed, because the other player's position arrives in small steps.
+        walkVelocity = Vector3.Lerp(walkVelocity, moved / Time.deltaTime, 10f * Time.deltaTime);
+        float speed = walkVelocity.magnitude;
+        bool backwards = Vector3.Dot(walkVelocity, body.forward) < -0.3f * speed;
+        float rate = Mathf.Clamp(speed / walkAnimationSpeed, 0.5f, 2f);
+        walkAnimator.SetFloat(SpeedParameter, speed);
+        walkAnimator.SetFloat(WalkRateParameter, backwards ? -rate : rate);
+    }
+
+    // Death (PrisonerHealth calls this on both headsets): the body stops following the head, plays its
+    // death animation and stays on the floor. Without one, it tips over backwards around its feet.
     public void FallOver()
     {
         if (fallen || activeBody == null) return;
         fallen = true;
-        StartCoroutine(FallRoutine());
+        if (arms != null) arms.Stop();
+
+        var animator = activeBody.GetComponentInChildren<Animator>();
+        if (animator != null && animator.runtimeAnimatorController != null && animator.HasState(0, Animator.StringToHash(DeathState)))
+            animator.CrossFadeInFixedTime(DeathState, 0.15f);
+        else
+            StartCoroutine(FallRoutine());
     }
 
     private System.Collections.IEnumerator FallRoutine()
@@ -147,7 +235,66 @@ public class NetworkAvatarBody : NetworkBehaviour
     // so hiding a Prisoner from the other player still works.
     private void LateUpdate()
     {
+        if (Object != null && Object.IsValid && !HasStateAuthority && copiedLeftHand == null && arms == null) CopyRoleHands();
         foreach (var r in keepHidden) if (r != null && r.enabled) r.enabled = false;
+
+        // The copied hands aren't in PlayerHideState's list, so hide them with the rest of the body.
+        if (copiedLeftHand != null)
+        {
+            if (hideState == null) hideState = GetComponent<PlayerHideState>();
+            bool visible = hideState == null || !hideState.IsHidden;
+            if (copiedLeftHand.activeSelf != visible) copiedLeftHand.SetActive(visible);
+            if (copiedRightHand != null && copiedRightHand.activeSelf != visible) copiedRightHand.SetActive(visible);
+        }
+    }
+
+    private void HideBlueHands()
+    {
+        if (blueHandsHidden || networkPlayer == null) return;
+        blueHandsHidden = true;
+        if (networkPlayer.leftHand != null) keepHidden.AddRange(networkPlayer.leftHand.GetComponentsInChildren<Renderer>(true));
+        if (networkPlayer.rightHand != null) keepHidden.AddRange(networkPlayer.rightHand.GetComponentsInChildren<Renderer>(true));
+    }
+
+    // The other player's avatar: copy their role's hand models from this headset's own rig (where
+    // GrannyHandsSwitch keeps both roles' hands) onto the avatar's synced hands, in the same pose they
+    // have on a controller, then hide the blue hands. Tried each frame until the house's rig exists.
+    private void CopyRoleHands()
+    {
+        if (networkPlayer == null || networkPlayer.leftHand == null || Role == PlayerRole.None) return;
+        var switcher = FindFirstObjectByType<GrannyHandsSwitch>();
+        if (switcher == null) return;
+
+        copiedLeftHand = CopyHand(switcher.HandModel(Role, true), "XR Origin (XR Rig)/Camera Offset/Left Controller", networkPlayer.leftHand);
+        copiedRightHand = CopyHand(switcher.HandModel(Role, false), "XR Origin (XR Rig)/Camera Offset/Right Controller", networkPlayer.rightHand);
+        if (copiedLeftHand != null || copiedRightHand != null) HideBlueHands();
+    }
+
+    private static GameObject CopyHand(GameObject model, string controllerPath, Transform avatarHand)
+    {
+        var controller = GameObject.Find(controllerPath);
+        if (model == null || controller == null || avatarHand == null) return null;
+
+        // Where the model sits relative to its controller, so it sits the same way on the avatar's hand
+        // (the avatar's hand follows that player's controller exactly).
+        var c = controller.transform;
+        Vector3 localPosition = c.InverseTransformPoint(model.transform.position);
+        Quaternion localRotation = Quaternion.Inverse(c.rotation) * model.transform.rotation;
+        Vector3 worldScale = model.transform.lossyScale;
+
+        var copy = Instantiate(model, avatarHand);
+        copy.name = model.name + " (other player)";
+        // Only the looks: no XR scripts, colliders or physics from the rig (scripts first, since a script
+        // can require a collider or Rigidbody and block removing it).
+        foreach (var script in copy.GetComponentsInChildren<MonoBehaviour>(true)) DestroyImmediate(script);
+        foreach (var col in copy.GetComponentsInChildren<Collider>(true)) DestroyImmediate(col);
+        foreach (var rb in copy.GetComponentsInChildren<Rigidbody>(true)) DestroyImmediate(rb);
+        copy.transform.localPosition = localPosition;
+        copy.transform.localRotation = localRotation;
+        Vector3 parentScale = avatarHand.lossyScale;
+        copy.transform.localScale = new Vector3(worldScale.x / parentScale.x, worldScale.y / parentScale.y, worldScale.z / parentScale.z);
+        copy.SetActive(true);
+        return copy;
     }
 
     // Height of the nearest floor under the head. Starts a little above the head, because without a

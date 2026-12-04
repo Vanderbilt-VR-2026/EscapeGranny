@@ -1,8 +1,8 @@
 using UnityEngine;
 
 /// <summary>
-/// Big text floating in front of this headset's camera ("Waiting for the other player...",
-/// "GRANNY WINS"). Built in code, so there's nothing to set up. One message at a time.
+/// Big text floating in front of this headset's camera ("Waiting for the Prisoner...").
+/// Built in code, so there's nothing to set up. One message at a time.
 /// </summary>
 public static class FloatingMessage
 {

@@ -19,6 +19,7 @@ public class Door : MonoBehaviour, IInteractable
     private NetworkToggle networkToggle;
     private OpenCloseSound sound;
     private bool wasNetworked;
+    
 
     private void Awake()
     {
@@ -31,6 +32,11 @@ public class Door : MonoBehaviour, IInteractable
         // Creak on open, thud when shut. Picks door or cabinet sounds by size.
         sound = OpenCloseSound.Ensure(gameObject, OpenCloseSound.Size.Auto);
     }
+
+    public bool IsOpen => isOpen;
+
+    // True only when the door is set to closed AND has actually swung (almost) shut.
+    public bool IsClosed => !isOpen && Quaternion.Angle(transform.localRotation, closedRotation) < 5f;
 
     public void Interact()
     {
