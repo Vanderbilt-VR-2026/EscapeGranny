@@ -151,6 +151,9 @@ public static class MainMenuSceneBuilder
         floor.transform.position = new Vector3(9f, -3.35f, 7f); // top face at y = -3.3, centred on the house
         floor.AddComponent<BoxCollider>().size = new Vector3(60f, 0.1f, 60f);
 
+        // Keep the player in front of the menu: invisible walls before the stairs and the doorways.
+        MenuAreaWalls.Build();
+
         new GameObject("EventSystem", typeof(EventSystem), typeof(XRUIInputModule));
         new GameObject("GameSession", typeof(GameSession));
         var claims = new GameObject("RoleClaimService").AddComponent<LocalRoleClaimService>();
